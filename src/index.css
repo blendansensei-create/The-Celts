@@ -1,0 +1,220 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
+  --font-ui: "Trebuchet MS", "Segoe UI", ui-rounded, system-ui, -apple-system, sans-serif;
+  --color-parchment: #f5ebd5;
+  --color-parchment-deep: #e6d5b2;
+  --color-parchment-edge: #c9b081;
+  --color-oak: #2c2015;
+  --color-oak-soft: #4d3a27;
+  --color-moss: #2d6a3e;
+  --color-moss-dark: #1e4d2c;
+  --color-gold: #c98f22;
+  --color-gold-bright: #f4c64f;
+  --color-sea: #1f4f5e;
+  --color-sea-deep: #153742;
+  --color-berry: #b83b2f;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-ui);
+    background-color: #1c3a44;
+    color: #2c2015;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  button {
+    font-family: var(--font-ui);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile storybook background inspired by coastal parchment charts */
+.tabletop-backdrop {
+  background:
+    radial-gradient(circle at 20% 15%, rgba(122, 179, 187, 0.24) 0%, transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(201, 143, 34, 0.16) 0%, transparent 42%),
+    linear-gradient(155deg, #163640 0%, #1d4651 45%, #163038 100%);
+}
+
+/* Subtle tactile chunky button lift */
+.btn-chunky {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease;
+}
+.btn-chunky:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+.btn-chunky:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+/* Shake animation for wrong answers & locked hotspots */
+@keyframes shakeError {
+  0%, 100% { transform: translateX(0); }
+  16% { transform: translateX(-9px) rotate(-1deg); }
+  32% { transform: translateX(9px) rotate(1deg); }
+  48% { transform: translateX(-7px) rotate(-0.8deg); }
+  64% { transform: translateX(6px) rotate(0.6deg); }
+  80% { transform: translateX(-3px); }
+}
+
+.animate-shake {
+  animation: shakeError 460ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Soft pulsing ring for the active unlocked stop */
+@keyframes hotspotGlow {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.09);
+    opacity: 1;
+  }
+}
+
+@keyframes hotspotRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.86);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.42);
+    opacity: 0;
+  }
+}
+
+.animate-hotspot-glow {
+  animation: hotspotGlow 2s ease-in-out infinite;
+}
+
+.animate-hotspot-ripple {
+  animation: hotspotRipple 2s ease-out infinite;
+}
+
+/* Mario-3 style gentle bouncing pointer arrow */
+@keyframes bouncePointer {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -7px); }
+}
+
+.animate-bounce-pointer {
+  animation: bouncePointer 1.15s ease-in-out infinite;
+}
+
+/* Idle breath/bob for traveler sprite */
+@keyframes travelerBob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-3px) scale(1.02, 0.98); }
+}
+
+.animate-traveler-bob {
+  animation: travelerBob 1.3s ease-in-out infinite;
+}
+
+/* Stone-to-stone hop arc when traveler moves */
+@keyframes travelerHop {
+  0% { transform: translateY(0) scale(1.08, 0.9); }
+  45% { transform: translateY(-18px) scale(0.95, 1.08); }
+  85% { transform: translateY(0) scale(1.1, 0.88); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+
+.animate-traveler-hop {
+  animation: travelerHop 280ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+/* Step dust puff under hopping boots */
+@keyframes dustPuff {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 0.8; }
+  100% { transform: translate(-50%, -50%) scale(1.9); opacity: 0; }
+}
+
+.animate-dust-puff {
+  animation: dustPuff 450ms ease-out forwards;
+}
+
+/* Pop in for modals & Continue Journey swap button */
+@keyframes popIn {
+  0% { transform: scale(0.9); opacity: 0; }
+  65% { transform: scale(1.03); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-pop-in {
+  animation: popIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fadeIn 180ms ease-out both;
+}
+
+/* Gentle star pop */
+@keyframes starPop {
+  0% { transform: scale(0.4) rotate(-22deg); opacity: 0; }
+  65% { transform: scale(1.16) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.animate-star-pop {
+  animation: starPop 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Confetti fall for grand finale */
+@keyframes confettiFall {
+  0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(420px) rotate(420deg); opacity: 0; }
+}
+
+.animate-confetti {
+  animation: confettiFall 2.8s ease-in forwards;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .animate-hotspot-glow,
+  .animate-hotspot-ripple,
+  .animate-bounce-pointer,
+  .animate-traveler-bob,
+  .animate-traveler-hop,
+  .animate-confetti {
+    animation: none !important;
+  }
+  .animate-shake {
+    animation-duration: 180ms;
+  }
+}
+
+/* Compact custom parchment scroll fallback (only if viewport is extremely tiny) */
+.safe-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.safe-scroll::-webkit-scrollbar-thumb {
+  background: rgba(110, 82, 50, 0.35);
+  border-radius: 9999px;
+}

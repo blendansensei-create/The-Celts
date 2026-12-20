@@ -1,0 +1,6 @@
+{
+  "name": "Ancient Éire: The Celtic Journey",
+  "description": "An offline-compatible interactive 2D overworld map game about Ancient Celtic Ireland designed for Primary 4 students (ages 7–8).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
