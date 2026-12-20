@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { CelticGirlPixelSprite } from './celticGirlSprite';
+import { assetUrl } from '../utils/assetUrl';
 
-const CREST_IMAGE_SRC = '/src/assets/images/st_kierans_crest.png';
+const CREST_IMAGE_SRC = assetUrl('src/assets/images/st_kierans_crest.png');
 
 interface NesTitleScreenProps {
   hasSavedProgress: boolean;
@@ -156,8 +157,8 @@ export function NesTitleScreen({
           <rect x="258" y="10" width="3" height="2" fill="#a8b8d0" />
         </svg>
 
-        {/* Cute 20x24 NES Red-Haired Celtic Girl standing on the left-center pixel hill */}
-        <div className="pointer-events-none absolute left-[18%] sm:left-[26%] bottom-[38px] sm:bottom-[46px] z-10 flex flex-col items-center">
+        {/* Cute 20x24 NES Red-Haired Celtic Girl standing cleanly to the left of START JOURNEY */}
+        <div className="pointer-events-none absolute left-[4%] sm:left-[7%] bottom-[22px] sm:bottom-[30px] z-20 flex flex-col items-center">
           <CelticGirlPixelSprite className="w-12 h-14 sm:w-16 sm:h-20" animateIdle />
         </div>
 

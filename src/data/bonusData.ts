@@ -1,5 +1,6 @@
 import { MapPoint } from '../types/game';
 import { PanoramaSceneData } from './panoramaData';
+import { assetUrl } from '../utils/assetUrl';
 
 export type BonusId =
   | 'navan_fort'
@@ -40,7 +41,7 @@ export const BONUS_SITES: BonusSiteData[] = [
     puzzleSuccessMessage: 'You solved the shield clues and earned the Shield Sleuth badge!',
     panorama: {
       stopId: 1,
-      imageSrc: '/src/assets/images/pano_navan_fort_1797723252249.jpg',
+      imageSrc: assetUrl('src/assets/images/pano_navan_fort_1797723252249.jpg'),
       imageAlt:
         'Watercolor panorama inside the great timber ceremonial hall of Navan Fort with painted round shields, spears, a roaring stone hearth fire, carved throne, and woven Celtic banners.',
       sceneHint: 'Look around the great timber hall! Tap all 3 glowing spots.',
@@ -89,7 +90,7 @@ export const BONUS_SITES: BonusSiteData[] = [
     puzzleSuccessMessage: 'The cliff wall is sealed strong! You earned the Fort Builder badge!',
     panorama: {
       stopId: 1,
-      imageSrc: '/src/assets/images/pano_dun_aonghasa_1797723253258.jpg',
+      imageSrc: assetUrl('src/assets/images/pano_dun_aonghasa_1797723253258.jpg'),
       imageAlt:
         'Watercolor panorama inside Dún Aonghasa semicircular dry-stone fort perched above sheer Atlantic Ocean cliffs with jagged standing defense stones.',
       sceneHint: 'Look across the windy cliff fort! Tap all 3 glowing spots.',
@@ -138,7 +139,7 @@ export const BONUS_SITES: BonusSiteData[] = [
     puzzleSuccessMessage: 'All 9 Beltaine bonfires blaze across Ireland! Badge earned!',
     panorama: {
       stopId: 1,
-      imageSrc: '/src/assets/images/pano_hill_uisneach_1797723253863.jpg',
+      imageSrc: assetUrl('src/assets/images/pano_hill_uisneach_1797723253863.jpg'),
       imageAlt:
         'Watercolor twilight panorama atop the Hill of Uisneach showing the great Beltaine bonfire, the Cat Stone glacial boulder, distant hilltop signal fire, and mossy stone circle.',
       sceneHint: 'Look out at twilight across Ireland! Tap all 3 glowing spots.',
@@ -187,7 +188,7 @@ export const BONUS_SITES: BonusSiteData[] = [
     puzzleSuccessMessage: 'You decoded C-A-T-S and sealed the cave! Badge earned!',
     panorama: {
       stopId: 1,
-      imageSrc: '/src/assets/images/pano_rathcroghan_1797723254121.jpg',
+      imageSrc: assetUrl('src/assets/images/pano_rathcroghan_1797723254121.jpg'),
       imageAlt:
         'Watercolor dusk panorama of the misty green royal mounds of Rathcroghan with the stone cleft entrance to the Cave of the Cats and a carved upright Ogham pillar.',
       sceneHint: 'Look around the misty royal mounds! Tap all 3 glowing spots.',
@@ -236,7 +237,7 @@ export const BONUS_SITES: BonusSiteData[] = [
     puzzleSuccessMessage: 'The royal cashel gate is aligned! Badge earned!',
     panorama: {
       stopId: 1,
-      imageSrc: '/src/assets/images/pano_grianan_aileach_1797723493213.jpg',
+      imageSrc: assetUrl('src/assets/images/pano_grianan_aileach_1797723493213.jpg'),
       imageAlt:
         'Watercolor panorama inside the circular dry-stone cashel ringfort of Grianán of Aileach with curved inner terraces, a stone lintel doorway, and sweeping Donegal sea loughs.',
       sceneHint: 'Look around the stone ringfort! Tap all 3 glowing spots.',
@@ -285,7 +286,7 @@ export const BONUS_SITES: BonusSiteData[] = [
     puzzleSuccessMessage: 'The harvest scales balance perfectly at 7! Badge earned!',
     panorama: {
       stopId: 1,
-      imageSrc: '/src/assets/images/pano_croagh_patrick_1797723494049.jpg',
+      imageSrc: assetUrl('src/assets/images/pano_croagh_patrick_1797723494049.jpg'),
       imageAlt:
         'Golden late-summer watercolor panorama from Croagh Patrick overlooking Clew Bay and its tiny emerald islands with harvest baskets of wheat and a glowing hearth fire.',
       sceneHint: 'Look out over Clew Bay! Tap all 3 glowing spots.',
@@ -334,7 +335,7 @@ export const BONUS_SITES: BonusSiteData[] = [
     puzzleSuccessMessage: 'The King accepts your fair Celtic trade! Badge earned!',
     panorama: {
       stopId: 1,
-      imageSrc: '/src/assets/images/pano_rock_cashel_1797723495469.jpg',
+      imageSrc: assetUrl('src/assets/images/pano_rock_cashel_1797723495469.jpg'),
       imageAlt:
         'Watercolor panorama of the ancient Iron Age timber-and-stone hillfort at the Rock of Cashel featuring wooden palisades, a thatched royal hall, trade carts, a standing stone, and fluttering green and gold banners overlooking green Munster plains.',
       sceneHint: 'Look around the Iron Age hillfort! Tap all 3 glowing spots.',

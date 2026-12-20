@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/The-Celts/',
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
@@ -48,7 +48,7 @@ export default defineConfig(() => {
           html = html.replace(
             /<link\s+rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g,
             (match, href: string) => {
-              const cleanHref = href.replace(/^\//, '');
+              const cleanHref = href.replace(/^\.?\//, '');
               const cssPath = path.resolve(distDir, cleanHref);
               if (fs.existsSync(cssPath)) {
                 const css = fs.readFileSync(cssPath, 'utf8');
@@ -58,10 +58,10 @@ export default defineConfig(() => {
             }
           );
 
-          // Inline module scripts (and embed local map + all 5 panorama images as base64 data URIs)
-          const embedMap: Array<{ url: string; filePath: string }> = [
+          // Inline module scripts (and embed local map, school crest, and all panorama images as base64 data URIs)
+          const embedMap: Array<{ relUrl: string; filePath: string }> = [
             {
-              url: '/assets/aistudio/1797722029470_c21d8d47.jpg',
+              relUrl: 'assets/aistudio/1797722029470_c21d8d47.jpg',
               filePath: path.resolve(__dirname, 'public/assets/aistudio/1797722029470_c21d8d47.jpg'),
             },
           ];
@@ -70,7 +70,7 @@ export default defineConfig(() => {
             for (const fileName of fs.readdirSync(genImagesDir)) {
               if (/^(pano_.*|st_kierans_crest)\.(jpg|jpeg|png)$/i.test(fileName)) {
                 embedMap.push({
-                  url: `/src/assets/images/${fileName}`,
+                  relUrl: `src/assets/images/${fileName}`,
                   filePath: path.resolve(genImagesDir, fileName),
                 });
               }
@@ -80,7 +80,7 @@ export default defineConfig(() => {
           html = html.replace(
             /<script\s+type="module"[^>]*src="([^"]+)"[^>]*><\/script>/g,
             (match, src: string) => {
-              const cleanSrc = src.replace(/^\//, '');
+              const cleanSrc = src.replace(/^\.?\//, '');
               const jsPath = path.resolve(distDir, cleanSrc);
               if (fs.existsSync(jsPath)) {
                 let js = fs.readFileSync(jsPath, 'utf8');
@@ -88,7 +88,8 @@ export default defineConfig(() => {
                   if (fs.existsSync(entry.filePath)) {
                     const ext = path.extname(entry.filePath).toLowerCase() === '.png' ? 'png' : 'jpeg';
                     const dataUri = `data:image/${ext};base64,${fs.readFileSync(entry.filePath).toString('base64')}`;
-                    js = js.split(entry.url).join(dataUri);
+                    js = js.split(`/${entry.relUrl}`).join(dataUri);
+                    js = js.split(entry.relUrl).join(dataUri);
                   }
                 }
                 // Avoid closing script tag collisions

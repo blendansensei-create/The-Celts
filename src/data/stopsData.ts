@@ -1,6 +1,7 @@
 import { StopData } from '../types/game';
+import { assetUrl } from '../utils/assetUrl';
 
-export const MAP_IMAGE_SRC = '/assets/aistudio/1797722029470_c21d8d47.jpg';
+export const MAP_IMAGE_SRC = assetUrl('assets/aistudio/1797722029470_c21d8d47.jpg');
 
 export const STOPS: StopData[] = [
   {

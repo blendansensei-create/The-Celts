@@ -1,4 +1,5 @@
 import { StopId } from '../types/game';
+import { assetUrl } from '../utils/assetUrl';
 
 export interface PanoramaHotspot {
   id: string;
@@ -26,7 +27,7 @@ export interface PanoramaSceneData {
 export const PANORAMA_SCENES: Record<StopId, PanoramaSceneData> = {
   1: {
     stopId: 1,
-    imageSrc: '/src/assets/images/pano_roundhouse_1797723128936.jpg',
+    imageSrc: assetUrl('src/assets/images/pano_roundhouse_1797723128936.jpg'),
     imageAlt:
       'Watercolor panorama inside an Ancient Celtic roundhouse showing clay pots, a bronze cauldron hanging over a fire pit, a thatched straw roof, a Celtic shield, and a wooden bench.',
     sceneHint: 'Look around inside the roundhouse! Tap all 3 glowing spots.',
@@ -62,7 +63,7 @@ export const PANORAMA_SCENES: Record<StopId, PanoramaSceneData> = {
   },
   2: {
     stopId: 2,
-    imageSrc: '/src/assets/images/pano_druids_gate_1797723131519.jpg',
+    imageSrc: assetUrl('src/assets/images/pano_druids_gate_1797723131519.jpg'),
     imageAlt:
       'Watercolor panorama of a sunlit misty ancient oak forest with glowing cyan Ogham carvings on a mossy stone archway trilithon.',
     sceneHint: 'Look around the misty oak forest! Tap all 3 glowing spots.',
@@ -98,7 +99,7 @@ export const PANORAMA_SCENES: Record<StopId, PanoramaSceneData> = {
   },
   3: {
     stopId: 3,
-    imageSrc: '/src/assets/images/pano_hill_tara_1797723133098.jpg',
+    imageSrc: assetUrl('src/assets/images/pano_hill_tara_1797723133098.jpg'),
     imageAlt:
       'Watercolor panorama on the grassy mounds of the Hill of Tara with a winding stone path up to the Lia Fáil standing stone, green banners, and a stone circle.',
     sceneHint: 'Look across the Hill of Tara! Tap all 3 glowing spots.',
@@ -134,7 +135,7 @@ export const PANORAMA_SCENES: Record<StopId, PanoramaSceneData> = {
   },
   4: {
     stopId: 4,
-    imageSrc: '/src/assets/images/pano_newgrange_1797723133868.jpg',
+    imageSrc: assetUrl('src/assets/images/pano_newgrange_1797723133868.jpg'),
     imageAlt:
       'Watercolor panorama of Newgrange passage tomb with its white quartz wall, carved triple-spiral entrance curbstone, mossy kerbstones, and a golden Winter Solstice sunbeam shining through the roof-box.',
     sceneHint: 'Look around Newgrange at sunrise! Tap all 3 glowing spots.',
@@ -170,7 +171,7 @@ export const PANORAMA_SCENES: Record<StopId, PanoramaSceneData> = {
   },
   5: {
     stopId: 5,
-    imageSrc: '/src/assets/images/pano_giants_causeway_1797723134381.jpg',
+    imageSrc: assetUrl('src/assets/images/pano_giants_causeway_1797723134381.jpg'),
     imageAlt:
       'Watercolor panorama of the Giant’s Causeway showing towering grassy sea cliffs, rolling foaming waves, interlocking hexagonal dark grey basalt columns, and misty distant headlands.',
     sceneHint: 'Look out across the Causeway coast! Tap all 3 glowing spots.',
