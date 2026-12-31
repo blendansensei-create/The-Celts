@@ -31,11 +31,14 @@ import {
   renderRpgFrame,
 } from './rpg/rpgRenderer';
 import {
+  createDruidsGateSeed,
   createExtendedRoomSeed,
+  createTaraGauntletSeed,
   getExtendedPrompt,
   handleExtendedPreSwingAction,
   handleExtendedSwingCombat,
   stepExtendedLocation,
+  tryPushDruidsGateBlock,
 } from './rpg/rpgEngineExt';
 import { RelicPixelIcon } from './rpg/RelicArtwork';
 import {
@@ -50,6 +53,7 @@ import {
   playRetroSwing,
   playRetroTorc,
   playRetroWind,
+  playStoneGrind,
 } from '../utils/retroAudio';
 
 interface RpgLocationModalProps {
@@ -69,6 +73,39 @@ function overlaps(ax: number, ay: number, aw: number, ah: number, bx: number, by
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 
+/** Liang-Barsky line segment vs AABB intersection test for basalt pillar shockwave cover */
+function segmentIntersectsRect(x1: number, y1: number, x2: number, y2: number, r: Rect, pad = 2): boolean {
+  const minX = r.x - pad;
+  const maxX = r.x + r.w + pad;
+  const minY = r.y - pad;
+  const maxY = r.y + r.h + pad;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  const checks: Array<[number, number]> = [
+    [-dx, x1 - minX],
+    [dx, maxX - x1],
+    [-dy, y1 - minY],
+    [dy, maxY - y1],
+  ];
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-6) {
+      if (q < 0) return false;
+    } else {
+      const t = q / p;
+      if (p < 0) {
+        if (t > t1) return false;
+        if (t > t0) t0 = t;
+      } else {
+        if (t < t0) return false;
+        if (t < t1) t1 = t;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
 function createRoomState(locationId: RpgLocationId): RpgRenderState {
   const basePlayer = {
     x: 232,
@@ -85,9 +122,12 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
   let walls: Rect[] = [];
   let mirrors: MirrorPedestal[] = [];
   let standingStones: Rect[] = [];
+  let basaltPillars: Rect[] = [];
   let plates: PressurePlate[] = [];
   let gusts: WindGust[] = [];
   const ext = createExtendedRoomSeed(locationId);
+  const druidsGate = createDruidsGateSeed();
+  const taraGauntlet = createTaraGauntletSeed();
 
   if (locationId === 'newgrange') {
     basePlayer.x = 232;
@@ -112,29 +152,34 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
   } else if (locationId === 'causeway') {
     basePlayer.x = 232;
     basePlayer.y = 224;
+    basaltPillars = [
+      { x: 118, y: 92, w: 28, h: 28 },
+      { x: 334, y: 92, w: 28, h: 28 },
+      { x: 118, y: 184, w: 28, h: 28 },
+      { x: 334, y: 184, w: 28, h: 28 },
+    ];
     walls = [
-      { x: 0, y: 0, w: 480, h: 82 }, // Sea & northern cliff
-      { x: 0, y: 82, w: 68, h: 188 }, // West sea edge
-      { x: 412, y: 82, w: 68, h: 188 }, // East sea edge
-      { x: 68, y: 258, w: 344, h: 12 }, // South edge
+      { x: 0, y: 0, w: 480, h: 44 }, // Northern sea edge
+      { x: 0, y: 44, w: 56, h: 226 }, // West sea edge
+      { x: 424, y: 44, w: 56, h: 226 }, // East sea edge
+      { x: 56, y: 250, w: 368, h: 20 }, // South edge
+      ...basaltPillars,
     ];
   } else if (locationId === 'navan') {
     basePlayer.x = 232;
-    basePlayer.y = 212;
+    basePlayer.y = 222;
+    // 4 sturdy wooden support pillars arranged around the wooden ringfort boss arena
     standingStones = [
-      { x: 122, y: 74, w: 24, h: 24 },
-      { x: 334, y: 74, w: 24, h: 24 },
-      { x: 122, y: 134, w: 24, h: 24 },
-      { x: 334, y: 134, w: 24, h: 24 },
+      { x: 122, y: 82, w: 28, h: 28 },
+      { x: 330, y: 82, w: 28, h: 28 },
+      { x: 122, y: 174, w: 28, h: 28 },
+      { x: 330, y: 174, w: 28, h: 28 },
     ];
     walls = [
-      { x: 0, y: 0, w: 480, h: 32 },
-      { x: 0, y: 32, w: 46, h: 238 },
-      { x: 434, y: 32, w: 46, h: 238 },
-      { x: 46, y: 240, w: 388, h: 30 },
-      // Inner earthen ring walls with central gate (206..274)
-      { x: 46, y: 186, w: 160, h: 10 },
-      { x: 274, y: 186, w: 160, h: 10 },
+      { x: 0, y: 0, w: 480, h: 40 }, // Northern palisade wall
+      { x: 0, y: 40, w: 48, h: 230 }, // Western palisade wall
+      { x: 432, y: 40, w: 48, h: 230 }, // Eastern palisade wall
+      { x: 48, y: 246, w: 384, h: 24 }, // Southern palisade wall
       ...standingStones,
     ];
   } else if (locationId === 'dun') {
@@ -183,32 +228,41 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
     mirrors,
     beamPath: [],
     altarLit: false,
+    druidsGate,
     causewayActive: false,
+    basaltPillars,
     ben: {
       x: 240,
-      y: 38,
-      hp: 3,
-      maxHp: 3,
+      y: 96,
+      hp: 6,
+      maxHp: 6,
+      state: 'walk',
+      stateTimer: 3.1,
+      hitThisStun: false,
+      boulderTimer: 1.4,
       flashTimer: 0,
       throwAnim: 0,
-      retreating: false,
-      retreatY: 38,
+      facing: 1,
       defeated: false,
     },
-    boulders: [],
+    rollingBoulders: [],
+    shockwaves: [],
+    taraGauntlet,
     navanActive: false,
     standingStones,
     hound: {
       x: 240,
-      y: 86,
-      hp: 3,
-      maxHp: 3,
+      y: 88,
+      hp: 6,
+      maxHp: 6,
       state: 'idle',
-      stateTimer: 0.9,
+      stateTimer: 1.1,
       chargeDx: 0,
-      chargeDy: 0,
+      chargeDy: 1,
       telegraphTargetX: 240,
-      telegraphTargetY: 160,
+      telegraphTargetY: 220,
+      hitThisStun: false,
+      chargesRemaining: 0,
       flashTimer: 0,
       facing: 1,
     },
@@ -307,9 +361,6 @@ export function RpgLocationModal({
   const dialogueOpenRef = useRef(false);
   const quizOpenRef = useRef(false);
   const relicOpenRef = useRef(false);
-  const benThrowTimerRef = useRef(0.9);
-  const benThrowCountRef = useRef(0);
-  const benDirRef = useRef<1 | -1>(1);
   const windSfxCooldownRef = useRef(0);
   const boulderIdRef = useRef(1);
   const extraTimersRef = useRef({ cashelCycleCount: 0, spearId: 1 });
@@ -365,9 +416,6 @@ export function RpgLocationModal({
   const loadLocation = useCallback((nextId: RpgLocationId) => {
     stateRef.current = createRoomState(nextId);
     heartsRef.current = 3;
-    benThrowTimerRef.current = 0.85;
-    benThrowCountRef.current = 0;
-    benDirRef.current = 1;
     extraTimersRef.current = { cashelCycleCount: 0, spearId: 1 };
     setLocationId(nextId);
     setHearts(3);
@@ -518,46 +566,87 @@ export function RpgLocationModal({
     p.swingAngle = angleByFacing[p.facing];
     playRetroSwing(mutedRef.current);
 
-    // Location 5: Bat back nearby glowing golden boulders toward Benandonner!
-    if (s.locationId === 'causeway' && s.causewayActive && !s.ben.defeated) {
-      let batted = false;
-      for (const b of s.boulders) {
-        if (!b.active || !b.golden || b.reflected) continue;
-        const readyToBat = b.landed || b.t >= 0.72;
-        const dist = Math.hypot(pcx - b.x, pcy - b.y);
-        if (readyToBat && dist <= 52) {
-          b.reflected = true;
-          b.landed = false;
-          const dx = s.ben.x - b.x;
-          const dy = s.ben.y - b.y;
-          const len = Math.max(1, Math.hypot(dx, dy));
-          b.vx = (dx / len) * 265;
-          b.vy = (dy / len) * 265;
-          batted = true;
-          playRetroTorc(mutedRef.current);
-          spawnSmoke(b.x, b.y, '#fff5b8', 9, 70);
-          break;
+    // Location 5: Strike STUNNED Benandonner with staff (strictly 1 damage per stun window!)
+    if (s.locationId === 'causeway' && !s.ben.defeated) {
+      if (!s.causewayActive) {
+        s.causewayActive = true;
+        playRetroStart(mutedRef.current);
+      }
+      const dist = Math.hypot(pcx - s.ben.x, pcy - s.ben.y);
+      if (dist <= 56) {
+        if (s.ben.state === 'stunned' && !s.ben.hitThisStun) {
+          s.ben.hp -= 1;
+          s.ben.hitThisStun = true;
+          s.ben.flashTimer = 0.55;
+          s.screenShake = 0.24;
+          playRetroBossHit(mutedRef.current);
+          spawnSmoke(s.ben.x, s.ben.y - 4, '#fff5b8', 16, 86);
+          if (s.ben.hp <= 0) {
+            s.ben.state = 'defeated';
+            s.ben.defeated = true;
+            s.rollingBoulders = [];
+            s.shockwaves = [];
+            playRetroStageClear(mutedRef.current);
+            spawnSmoke(s.ben.x, s.ben.y, '#8fa0b3', 24, 96);
+            spawnSmoke(s.ben.x, s.ben.y, '#b82828', 16, 82);
+            spawnSmoke(s.ben.x, s.ben.y, '#f8cc28', 18, 92);
+            s.relicDrop = { x: 240, y: 146, spawned: true, collected: false };
+            showNotice('BENANDONNER SHATTERED! CLAIM THE BASALT HAMMER!');
+          } else {
+            // Shorten remaining stun slightly after landing the 1 allowed hit so he wrenches his club free
+            s.ben.stateTimer = Math.min(s.ben.stateTimer, 0.38);
+            if (s.ben.hp === 3) {
+              showNotice('PHASE 2! DOUBLE BOULDERS & FASTER GROUND SLAMS!');
+            }
+          }
+          return;
+        } else if (s.ben.state !== 'stunned') {
+          playRetroBump(mutedRef.current);
+          spawnSmoke(s.ben.x, s.ben.y, '#a3acb5', 7, 54);
+          showNotice('INVULNERABLE! WAIT UNTIL HIS CLUB STICKS AFTER A SLAM!');
+          return;
         }
       }
-      if (batted) return;
     }
 
-    // Location 6: Bat glowing sliotar at dizzy Culann's Hound!
-    if (s.locationId === 'navan' && s.navanActive && s.hound.state === 'dizzy') {
-      if (!s.sliotar || !s.sliotar.active) {
-        const dx = s.hound.x - pcx;
-        const dy = s.hound.y - pcy;
-        const len = Math.max(1, Math.hypot(dx, dy));
-        s.sliotar = {
-          x: pcx + (dx / len) * 14,
-          y: pcy + (dy / len) * 14,
-          vx: (dx / len) * 280,
-          vy: (dy / len) * 280,
-          active: true,
-        };
-        playRetroTorc(mutedRef.current);
-        spawnSmoke(pcx, pcy, '#ffe87c', 8, 65);
-        return;
+    // Location 6: Strike STUNNED Spectral Hound of Culann with staff (strictly 1 damage per stun window!)
+    if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
+      if (!s.navanActive) {
+        s.navanActive = true;
+        s.hound.state = 'prowl';
+        s.hound.stateTimer = 1.4;
+        playRetroStart(mutedRef.current);
+      }
+      const dist = Math.hypot(pcx - s.hound.x, pcy - s.hound.y);
+      if (dist <= 56) {
+        if (s.hound.state === 'stunned' && !s.hound.hitThisStun) {
+          s.hound.hp -= 1;
+          s.hound.hitThisStun = true;
+          s.hound.flashTimer = 0.55;
+          s.screenShake = 0.24;
+          playRetroBossHit(mutedRef.current);
+          spawnSmoke(s.hound.x, s.hound.y - 4, '#fff5b8', 16, 86);
+          if (s.hound.hp <= 0) {
+            s.hound.state = 'defeated';
+            playRetroStageClear(mutedRef.current);
+            spawnSmoke(s.hound.x, s.hound.y, '#7ae8ff', 22, 92);
+            spawnSmoke(s.hound.x, s.hound.y, '#c070ff', 22, 86);
+            spawnSmoke(s.hound.x, s.hound.y, '#ffffff', 16, 78);
+            s.relicDrop = { x: 240, y: 142, spawned: true, collected: false };
+            showNotice('SPECTRAL HOUND VANQUISHED! CLAIM THE RED BRANCH SHIELD!');
+          } else {
+            s.hound.stateTimer = Math.min(s.hound.stateTimer, 0.35);
+            if (s.hound.hp === 3) {
+              showNotice('PHASE 2! FASTER HOUND & DOUBLE DASH CHARGE!');
+            }
+          }
+          return;
+        } else if (s.hound.state !== 'stunned') {
+          playRetroBump(mutedRef.current);
+          spawnSmoke(s.hound.x, s.hound.y, '#7ae8ff', 8, 56);
+          showNotice('INVULNERABLE! BAIT IT TO CRASH INTO A WOODEN PILLAR!');
+          return;
+        }
       }
     }
 
@@ -603,15 +692,29 @@ export function RpgLocationModal({
     let lastNow = performance.now();
     let lastLabelSync = 0;
 
-    const movePlayerWithWalls = (dx: number, dy: number) => {
+    const movePlayerWithWalls = (dx: number, dy: number, dt: number) => {
       const s = stateRef.current;
       const p = s.player;
       const solidObstacles: Rect[] = [
         ...s.walls,
         ...s.mirrors.map((m) => ({ x: m.x - 10, y: m.y - 10, w: 20, h: 20 })),
       ];
-      if (s.locationId === 'navan' && s.navanActive && s.hound.state !== 'calm') {
-        solidObstacles.push({ x: 206, y: 186, w: 68, h: 10 });
+      if (s.locationId === 'druids_gate') {
+        if (!s.druidsGate.gateOpen) {
+          solidObstacles.push({ x: 216, y: 78, w: 48, h: 24 }); // Locked Iron Gate
+        }
+        for (const b of s.druidsGate.blocks) {
+          solidObstacles.push({ x: b.x, y: b.y, w: s.druidsGate.tileSize, h: s.druidsGate.tileSize });
+        }
+      }
+      if (s.locationId === 'hill_of_tara' && !s.taraGauntlet.barrierShattered) {
+        solidObstacles.push({ x: 204, y: 92, w: 72, h: 68 }); // Central magical Lia Fáil barrier
+      }
+      if (s.locationId === 'causeway' && !s.ben.defeated) {
+        solidObstacles.push({ x: s.ben.x - 16, y: s.ben.y - 14, w: 32, h: 28 });
+      }
+      if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
+        solidObstacles.push({ x: s.hound.x - 15, y: s.hound.y - 11, w: 30, h: 22 });
       }
       if (s.locationId === 'rathcroghan' && s.rathcroghanActive && !s.guardian.defeated) {
         solidObstacles.push({ x: 200, y: 184, w: 80, h: 10 });
@@ -620,9 +723,21 @@ export function RpgLocationModal({
         solidObstacles.push({ x: 198, y: 184, w: 84, h: 10 });
       }
 
+      let pushedBlockDir: FacingDir | null = null;
+      let pushedBlockTarget = null as (typeof s.druidsGate.blocks)[number] | null;
+
       p.x += dx;
       for (const w of solidObstacles) {
         if (overlaps(p.x, p.y, p.w, p.h, w.x, w.y, w.w, w.h)) {
+          if (s.locationId === 'druids_gate' && Math.abs(dx) >= Math.abs(dy)) {
+            const hitBlock = s.druidsGate.blocks.find(
+              (b) => Math.abs(b.x - w.x) < 1 && Math.abs(b.y - w.y) < 1
+            );
+            if (hitBlock && Math.abs(p.y + p.h / 2 - (hitBlock.y + s.druidsGate.tileSize / 2)) <= 13) {
+              pushedBlockTarget = hitBlock;
+              pushedBlockDir = dx > 0 ? 'right' : 'left';
+            }
+          }
           if (dx > 0) p.x = w.x - p.w;
           else if (dx < 0) p.x = w.x + w.w;
         }
@@ -630,8 +745,45 @@ export function RpgLocationModal({
       p.y += dy;
       for (const w of solidObstacles) {
         if (overlaps(p.x, p.y, p.w, p.h, w.x, w.y, w.w, w.h)) {
+          if (s.locationId === 'druids_gate' && Math.abs(dy) >= Math.abs(dx)) {
+            const hitBlock = s.druidsGate.blocks.find(
+              (b) => Math.abs(b.x - w.x) < 1 && Math.abs(b.y - w.y) < 1
+            );
+            if (hitBlock && Math.abs(p.x + p.w / 2 - (hitBlock.x + s.druidsGate.tileSize / 2)) <= 13) {
+              pushedBlockTarget = hitBlock;
+              pushedBlockDir = dy > 0 ? 'down' : 'up';
+            }
+          }
           if (dy > 0) p.y = w.y - p.h;
           else if (dy < 0) p.y = w.y + w.h;
+        }
+      }
+
+      // Location 2: Classic Zelda-style push-block intent (walk firmly into a stone for 0.12s to slide it 1 tile)
+      if (s.locationId === 'druids_gate') {
+        const dg = s.druidsGate;
+        if (pushedBlockTarget && pushedBlockDir && !pushedBlockTarget.sliding) {
+          if (dg.pushIntentDir === pushedBlockDir) {
+            dg.pushIntentTimer += dt;
+          } else {
+            dg.pushIntentDir = pushedBlockDir;
+            dg.pushIntentTimer = dt;
+          }
+          if (dg.pushIntentTimer >= 0.12) {
+            tryPushDruidsGateBlock(s, pushedBlockTarget, pushedBlockDir, {
+              muted: mutedRef.current,
+              spawnSmoke,
+              damagePlayer: () => damagePlayer(false),
+              showNotice,
+              openCroaghQuiz: () => {
+                setQuizFeedback(null);
+                setCroaghQuizIdx(0);
+              },
+            });
+          }
+        } else {
+          dg.pushIntentDir = null;
+          dg.pushIntentTimer = 0;
         }
       }
     };
@@ -674,248 +826,330 @@ export function RpgLocationModal({
           } else {
             p.facing = vy < 0 ? 'up' : 'down';
           }
-          movePlayerWithWalls((vx / mag) * speed * dt, (vy / mag) * speed * dt);
+          movePlayerWithWalls((vx / mag) * speed * dt, (vy / mag) * speed * dt, dt);
         } else {
           p.moving = false;
+          if (s.locationId === 'druids_gate') {
+            s.druidsGate.pushIntentDir = null;
+            s.druidsGate.pushIntentTimer = 0;
+          }
         }
 
         const pcx = p.x + p.w / 2;
         const pcy = p.y + p.h / 2;
 
-        // 2. Location 5 — Giant's Causeway: Benandonner Boulder Barrage
+        // 2. Location 5 — Giant's Causeway: Pure 6-HP Multi-Phase Benandonner Boss Arena
         if (s.locationId === 'causeway') {
-          if (!s.causewayActive && !s.ben.defeated && p.y < 186) {
+          const ben = s.ben;
+          if (!s.causewayActive && !ben.defeated && p.y < 196) {
             s.causewayActive = true;
             playRetroStart(mutedRef.current);
           }
-          if (s.ben.flashTimer > 0) s.ben.flashTimer = Math.max(0, s.ben.flashTimer - dt);
-          if (s.ben.throwAnim > 0) s.ben.throwAnim = Math.max(0, s.ben.throwAnim - dt);
+          if (ben.flashTimer > 0) ben.flashTimer = Math.max(0, ben.flashTimer - dt);
+          if (ben.throwAnim > 0) ben.throwAnim = Math.max(0, ben.throwAnim - dt);
 
-          if (s.ben.retreating) {
-            s.ben.retreatY -= 42 * dt;
-            if (Math.random() < 0.35) {
-              spawnSmoke(s.ben.x + (Math.random() - 0.5) * 28, s.ben.retreatY, '#ffffff', 2, 36);
-            }
-            if (s.ben.retreatY < -36) {
-              s.ben.retreating = false;
-              s.ben.defeated = true;
-            }
-          } else if (s.causewayActive && !s.ben.defeated) {
-            // Pace Benandonner across the northern basalt cliff
-            s.ben.x += benDirRef.current * 52 * dt;
-            if (s.ben.x < 118) {
-              s.ben.x = 118;
-              benDirRef.current = 1;
-            } else if (s.ben.x > 362) {
-              s.ben.x = 362;
-              benDirRef.current = -1;
-            }
+          const isPhase2 = ben.hp <= 3;
 
-            benThrowTimerRef.current -= dt;
-            if (benThrowTimerRef.current <= 0) {
-              benThrowCountRef.current += 1;
-              const isGolden = benThrowCountRef.current % 2 === 0;
-              benThrowTimerRef.current = isGolden ? 1.85 : 1.35;
-              s.ben.throwAnim = 0.32;
+          if (s.causewayActive && !ben.defeated) {
+            ben.stateTimer -= dt;
 
-              // Aim golden boulders slightly in front of player so batting feels heroic!
-              const tx = isGolden
-                ? Math.max(106, Math.min(374, pcx + (Math.random() - 0.5) * 56))
-                : Math.max(92, Math.min(388, pcx + (Math.random() - 0.5) * 90));
-              const ty = isGolden
-                ? Math.max(118, Math.min(226, pcy - 14 + (Math.random() - 0.5) * 28))
-                : Math.max(106, Math.min(238, pcy + (Math.random() - 0.5) * 44));
+            if (ben.state === 'walk') {
+              // Benandonner walks around the hexagonal basalt arena avoiding pillars
+              const dx = pcx - ben.x;
+              const dy = pcy - ben.y;
+              const dist = Math.max(1, Math.hypot(dx, dy));
+              ben.facing = dx >= 0 ? 1 : -1;
 
-              s.boulders.push({
-                id: boulderIdRef.current++,
-                x: s.ben.x,
-                y: s.ben.y + 8,
-                startX: s.ben.x,
-                startY: s.ben.y + 8,
-                targetX: tx,
-                targetY: ty,
-                t: 0,
-                duration: isGolden ? 1.05 : 0.92,
-                golden: isGolden,
-                landed: false,
-                stayTimer: 3.1,
-                reflected: false,
-                vx: 0,
-                vy: 0,
-                active: true,
-              });
+              // Gently advance when far, or strafe laterally at medium range
+              let moveX = dx / dist;
+              let moveY = dy / dist;
+              if (dist < 88) {
+                moveX = -dy / dist;
+                moveY = dx / dist;
+              }
+              const walkSpeed = isPhase2 ? 58 : 42;
+              const nextBx = Math.max(82, Math.min(398, ben.x + moveX * walkSpeed * dt));
+              const nextBy = Math.max(66, Math.min(218, ben.y + moveY * walkSpeed * dt));
+
+              const hitsPillarX = s.basaltPillars.some((pil) =>
+                overlaps(nextBx - 17, ben.y - 15, 34, 30, pil.x, pil.y, pil.w, pil.h)
+              );
+              if (!hitsPillarX) ben.x = nextBx;
+
+              const hitsPillarY = s.basaltPillars.some((pil) =>
+                overlaps(ben.x - 17, nextBy - 15, 34, 30, pil.x, pil.y, pil.w, pil.h)
+              );
+              if (!hitsPillarY) ben.y = nextBy;
+
+              // Contact damage while walking
+              if (Math.hypot(pcx - ben.x, pcy - ben.y) <= 26) {
+                damagePlayer();
+              }
+
+              // Throw rolling basalt boulders (1 in Phase 1, 2 in Phase 2!)
+              ben.boulderTimer -= dt;
+              if (ben.boulderTimer <= 0) {
+                ben.boulderTimer = isPhase2 ? 1.55 : 1.75;
+                ben.throwAnim = 0.34;
+                const baseAngle = Math.atan2(pcy - ben.y, pcx - ben.x);
+                const angles = isPhase2 ? [baseAngle - 0.24, baseAngle + 0.24] : [baseAngle];
+                const speed = isPhase2 ? 142 : 124;
+                for (const ang of angles) {
+                  s.rollingBoulders.push({
+                    id: boulderIdRef.current++,
+                    x: ben.x + Math.cos(ang) * 18,
+                    y: ben.y + Math.sin(ang) * 18,
+                    vx: Math.cos(ang) * speed,
+                    vy: Math.sin(ang) * speed,
+                    r: 8,
+                    spin: 0,
+                    active: true,
+                  });
+                }
+                playRetroBump(mutedRef.current);
+              }
+
+              // Telegraph Ground Slam every few seconds
+              if (ben.stateTimer <= 0) {
+                ben.state = 'slam_telegraph';
+                ben.stateTimer = 1.0; // 1.0s red Ground Slam telegraph!
+                playRetroBump(mutedRef.current);
+              }
+            } else if (ben.state === 'slam_telegraph') {
+              // Contact damage if player runs right into him during telegraph
+              if (Math.hypot(pcx - ben.x, pcy - ben.y) <= 26) {
+                damagePlayer();
+              }
+              if (ben.stateTimer <= 0) {
+                // Execute Ground Slam -> expanding shockwave ring + club gets STUCK (2.5s stun!)
+                s.screenShake = 0.28;
+                playStoneGrind(mutedRef.current);
+                playRetroBump(mutedRef.current);
+                spawnSmoke(ben.x, ben.y + 12, '#ff6b57', 14, 78);
+                s.shockwaves.push({
+                  x: ben.x,
+                  y: ben.y + 10,
+                  radius: 16,
+                  maxRadius: 215,
+                  speed: isPhase2 ? 175 : 125,
+                  hitPlayer: false,
+                  active: true,
+                });
+                ben.state = 'stunned';
+                ben.stateTimer = 2.5;
+                ben.hitThisStun = false;
+              }
+            } else if (ben.state === 'stunned') {
+              if (ben.stateTimer <= 0) {
+                ben.state = 'walk';
+                ben.stateTimer = isPhase2 ? 2.75 : 3.25;
+                ben.boulderTimer = 1.05;
+                ben.hitThisStun = false;
+              }
             }
           }
 
-          // Step all boulders
-          for (let i = s.boulders.length - 1; i >= 0; i--) {
-            const b = s.boulders[i];
+          // Update rolling basalt boulders (blocked by basalt cover pillars & arena edges)
+          for (let i = s.rollingBoulders.length - 1; i >= 0; i--) {
+            const b = s.rollingBoulders[i];
             if (!b.active) {
-              s.boulders.splice(i, 1);
+              s.rollingBoulders.splice(i, 1);
               continue;
             }
-            if (b.reflected) {
-              b.x += b.vx * dt;
-              b.y += b.vy * dt;
-              if (Math.hypot(b.x - s.ben.x, b.y - s.ben.y) <= 28 && !s.ben.retreating && !s.ben.defeated) {
-                b.active = false;
-                s.ben.hp -= 1;
-                s.ben.flashTimer = 0.65;
-                s.screenShake = 0.22;
-                playRetroBossHit(mutedRef.current);
-                spawnSmoke(s.ben.x, s.ben.y, '#ffffff', 14, 78);
-                if (s.ben.hp <= 0) {
-                  s.ben.retreating = true;
-                  s.ben.retreatY = s.ben.y;
-                  s.boulders = [];
-                  playRetroStageClear(mutedRef.current);
-                  spawnSmoke(s.ben.x, s.ben.y, '#fff5b8', 22, 95);
-                  s.relicDrop = { x: 240, y: 144, spawned: true, collected: false };
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            b.spin += 8 * dt;
+
+            let hitSolid = b.x < 60 || b.x > 420 || b.y < 48 || b.y > 246;
+            if (!hitSolid) {
+              for (const pil of s.basaltPillars) {
+                if (overlaps(b.x - b.r, b.y - b.r, b.r * 2, b.r * 2, pil.x, pil.y, pil.w, pil.h)) {
+                  hitSolid = true;
                   break;
                 }
-              } else if (b.y < -20 || b.x < -20 || b.x > RPG_W + 20) {
-                b.active = false;
               }
-            } else if (!b.landed) {
-              b.t += dt / b.duration;
-              b.x = b.startX + (b.targetX - b.startX) * Math.min(1, b.t);
-              b.y = b.startY + (b.targetY - b.startY) * Math.min(1, b.t);
-              if (b.t >= 1) {
-                b.landed = true;
-                playRetroBump(mutedRef.current);
-                if (!b.golden) {
-                  if (Math.hypot(pcx - b.x, pcy - b.y) <= 17) {
-                    damagePlayer();
-                  }
-                  spawnSmoke(b.x, b.y, '#a3acb5', 7, 45);
-                  b.active = false;
-                } else {
-                  spawnSmoke(b.x, b.y, '#ffe87c', 6, 42);
+            }
+            if (hitSolid) {
+              b.active = false;
+              spawnSmoke(b.x, b.y, '#9aa7b5', 7, 48);
+              continue;
+            }
+
+            if (Math.hypot(pcx - b.x, pcy - b.y) <= b.r + 7) {
+              b.active = false;
+              spawnSmoke(b.x, b.y, '#ff8888', 8, 56);
+              damagePlayer();
+            }
+          }
+
+          // Update expanding Ground Slam shockwave rings (blocked by hiding behind any basalt pillar!)
+          for (let i = s.shockwaves.length - 1; i >= 0; i--) {
+            const ring = s.shockwaves[i];
+            if (!ring.active) {
+              s.shockwaves.splice(i, 1);
+              continue;
+            }
+            ring.radius += ring.speed * dt;
+            if (!ring.hitPlayer) {
+              const distToPlayer = Math.hypot(pcx - ring.x, pcy - ring.y);
+              if (Math.abs(distToPlayer - ring.radius) <= 9) {
+                const blockedByPillar = s.basaltPillars.some((pil) =>
+                  segmentIntersectsRect(ring.x, ring.y, pcx, pcy, pil, 2)
+                );
+                if (!blockedByPillar) {
+                  ring.hitPlayer = true;
+                  damagePlayer();
                 }
               }
-            } else {
-              // Landed golden boulder waits patiently to be batted back!
-              b.stayTimer -= dt;
-              if (b.stayTimer <= 0) {
-                spawnSmoke(b.x, b.y, '#f8cc28', 5, 36);
-                b.active = false;
-              }
+            }
+            if (ring.radius >= ring.maxRadius) {
+              ring.active = false;
             }
           }
         }
 
-        // 3. Location 6 — Navan Fort / Emain Macha: Culann's Hound
+        // 3. Location 6 — Navan Fort / Emain Macha: 6-HP Pillar-Bait Spectral Hound Boss Arena
         if (s.locationId === 'navan') {
           const h = s.hound;
           if (h.flashTimer > 0) h.flashTimer = Math.max(0, h.flashTimer - dt);
 
-          if (!s.navanActive && h.state !== 'calm' && p.y < 170) {
+          const isPhase2 = h.hp <= 3;
+
+          const startTelegraph = (duration: number) => {
+            h.state = 'telegraph';
+            h.stateTimer = duration;
+            const cdx = pcx - h.x;
+            const cdy = pcy - h.y;
+            const clen = Math.max(1, Math.hypot(cdx, cdy));
+            h.chargeDx = cdx / clen;
+            h.chargeDy = cdy / clen;
+            h.facing = h.chargeDx >= 0 ? 1 : -1;
+            h.telegraphTargetX = Math.max(58, Math.min(422, h.x + h.chargeDx * 260));
+            h.telegraphTargetY = Math.max(48, Math.min(238, h.y + h.chargeDy * 260));
+            playRetroBump(mutedRef.current);
+          };
+
+          if (!s.navanActive && h.state !== 'defeated' && p.y < 198) {
             s.navanActive = true;
-            h.state = 'stalk';
-            h.stateTimer = 0.85;
+            h.state = 'prowl';
+            h.stateTimer = 1.45;
             playRetroStart(mutedRef.current);
           }
 
-          if (s.navanActive && h.state !== 'calm') {
+          if (s.navanActive && h.state !== 'defeated') {
             h.stateTimer -= dt;
-            if (h.state === 'stalk') {
+            if (h.state === 'prowl') {
               const dx = pcx - h.x;
               const dy = pcy - h.y;
-              const len = Math.max(1, Math.hypot(dx, dy));
+              const dist = Math.max(1, Math.hypot(dx, dy));
               h.facing = dx >= 0 ? 1 : -1;
-              h.x += (dx / len) * 34 * dt;
-              h.y += (dy / len) * 34 * dt;
-              h.y = Math.max(48, Math.min(168, h.y));
-              h.x = Math.max(66, Math.min(414, h.x));
+
+              // Prowl briskly around the wooden ringfort while avoiding the 4 support pillars
+              let mx = dx / dist;
+              let my = dy / dist;
+              if (dist < 84) {
+                mx = -dy / dist;
+                my = dx / dist;
+              }
+              const prowlSpeed = isPhase2 ? 72 : 52;
+              const nextHx = Math.max(66, Math.min(414, h.x + mx * prowlSpeed * dt));
+              const nextHy = Math.max(56, Math.min(228, h.y + my * prowlSpeed * dt));
+
+              const hitPilX = s.standingStones.some((st) =>
+                overlaps(nextHx - 15, h.y - 11, 30, 22, st.x, st.y, st.w, st.h)
+              );
+              if (!hitPilX) h.x = nextHx;
+
+              const hitPilY = s.standingStones.some((st) =>
+                overlaps(h.x - 15, nextHy - 11, 30, 22, st.x, st.y, st.w, st.h)
+              );
+              if (!hitPilY) h.y = nextHy;
+
+              if (Math.hypot(pcx - h.x, pcy - h.y) <= 23) {
+                damagePlayer();
+              }
 
               if (h.stateTimer <= 0) {
-                h.state = 'telegraph';
-                h.stateTimer = 0.8;
+                h.chargesRemaining = isPhase2 ? 1 : 0; // Phase 2 chains a 2nd dash if 1st misses a pillar!
+                startTelegraph(0.8); // 0.8s red flash telegraph!
+              }
+            } else if (h.state === 'telegraph') {
+              // Subtle aim-lock during first 0.16s, then locked solid for final 0.64s so dodging feels crisp
+              if (h.stateTimer > 0.64) {
                 const cdx = pcx - h.x;
                 const cdy = pcy - h.y;
                 const clen = Math.max(1, Math.hypot(cdx, cdy));
                 h.chargeDx = cdx / clen;
                 h.chargeDy = cdy / clen;
                 h.facing = h.chargeDx >= 0 ? 1 : -1;
-                h.telegraphTargetX = Math.max(54, Math.min(426, h.x + h.chargeDx * 220));
-                h.telegraphTargetY = Math.max(42, Math.min(176, h.y + h.chargeDy * 220));
-                playRetroBump(mutedRef.current);
+                h.telegraphTargetX = Math.max(58, Math.min(422, h.x + h.chargeDx * 260));
+                h.telegraphTargetY = Math.max(48, Math.min(238, h.y + h.chargeDy * 260));
               }
-            } else if (h.state === 'telegraph') {
+              if (Math.hypot(pcx - h.x, pcy - h.y) <= 23) {
+                damagePlayer();
+              }
               if (h.stateTimer <= 0) {
                 h.state = 'charge';
-                h.stateTimer = 1.3;
+                h.stateTimer = 1.35;
               }
             } else if (h.state === 'charge') {
-              h.x += h.chargeDx * 215 * dt;
-              h.y += h.chargeDy * 215 * dt;
+              const chargeSpeed = isPhase2 ? 315 : 260;
+              h.x += h.chargeDx * chargeSpeed * dt;
+              h.y += h.chargeDy * chargeSpeed * dt;
 
-              // Check hit on player
-              if (Math.hypot(pcx - h.x, pcy - h.y) <= 22) {
+              // Spectral afterimage trail particles
+              if (Math.random() < 0.45) {
+                spawnSmoke(h.x - h.chargeDx * 10, h.y - h.chargeDy * 10, isPhase2 ? '#c070ff' : '#7ae8ff', 1, 24);
+              }
+
+              // Direct dash hit on player
+              if (Math.hypot(pcx - h.x, pcy - h.y) <= 23) {
                 damagePlayer();
               }
 
-              // Check bonk into any standing stone or earthen ring border -> DIZZY!
-              let bonked = false;
+              // Check head-first crash into any of the 4 wooden support pillars -> STUNNED 2.5s!
+              let hitPillar = false;
               for (const st of s.standingStones) {
                 if (overlaps(h.x - 14, h.y - 10, 28, 20, st.x, st.y, st.w, st.h)) {
-                  bonked = true;
+                  hitPillar = true;
                   break;
                 }
               }
-              if (h.x < 62 || h.x > 418 || h.y < 46 || h.y > 172) {
-                h.x = Math.max(64, Math.min(416, h.x));
-                h.y = Math.max(48, Math.min(170, h.y));
-                bonked = true;
-              }
 
-              if (bonked) {
-                h.x -= h.chargeDx * 8;
-                h.y -= h.chargeDy * 8;
-                h.state = 'dizzy';
-                h.stateTimer = 4.6;
-                s.screenShake = 0.2;
+              if (hitPillar) {
+                h.x -= h.chargeDx * 10;
+                h.y -= h.chargeDy * 10;
+                h.state = 'stunned';
+                h.stateTimer = 2.5;
+                h.hitThisStun = false;
+                h.chargesRemaining = 0;
+                s.screenShake = 0.24;
                 playRetroBonk(mutedRef.current);
-                spawnSmoke(h.x, h.y - 8, '#f8cc28', 10, 62);
-              } else if (h.stateTimer <= 0) {
-                h.state = 'stalk';
-                h.stateTimer = 0.8;
-              }
-            } else if (h.state === 'dizzy') {
-              if (h.stateTimer <= 0) {
-                h.state = 'stalk';
-                h.stateTimer = 0.9;
-              }
-            }
-          }
-
-          // Update batted sliotar projectile!
-          if (s.sliotar && s.sliotar.active) {
-            s.sliotar.x += s.sliotar.vx * dt;
-            s.sliotar.y += s.sliotar.vy * dt;
-            if (Math.hypot(s.sliotar.x - h.x, s.sliotar.y - h.y) <= 24) {
-              s.sliotar.active = false;
-              h.hp -= 1;
-              h.flashTimer = 0.65;
-              s.screenShake = 0.2;
-              playRetroBossHit(mutedRef.current);
-              spawnSmoke(h.x, h.y, '#ffffff', 14, 76);
-              if (h.hp <= 0) {
-                h.state = 'calm';
-                playRetroStageClear(mutedRef.current);
-                spawnSmoke(h.x, h.y, '#fff5b8', 20, 88);
-                s.relicDrop = { x: 240, y: 118, spawned: true, collected: false };
+                spawnSmoke(h.x, h.y - 6, '#ffe047', 12, 68);
+                spawnSmoke(h.x, h.y, '#c48f56', 8, 54);
               } else {
-                h.state = 'stalk';
-                h.stateTimer = 0.95;
+                const hitOuterWall = h.x < 64 || h.x > 416 || h.y < 54 || h.y > 230;
+                if (hitOuterWall || h.stateTimer <= 0) {
+                  h.x = Math.max(66, Math.min(414, h.x));
+                  h.y = Math.max(56, Math.min(228, h.y));
+                  playRetroBump(mutedRef.current);
+                  spawnSmoke(h.x, h.y, '#9aa7b5', 6, 44);
+                  // Phase 2 Double-Charge: immediately chain a second dash if the first missed a pillar!
+                  if (isPhase2 && h.chargesRemaining > 0) {
+                    h.chargesRemaining -= 1;
+                    startTelegraph(0.65);
+                  } else {
+                    h.state = 'prowl';
+                    h.stateTimer = isPhase2 ? 1.35 : 1.75;
+                  }
+                }
               }
-            } else if (
-              s.sliotar.x < 0 ||
-              s.sliotar.x > RPG_W ||
-              s.sliotar.y < 0 ||
-              s.sliotar.y > RPG_H
-            ) {
-              s.sliotar.active = false;
+            } else if (h.state === 'stunned') {
+              if (h.stateTimer <= 0) {
+                h.state = 'prowl';
+                h.stateTimer = isPhase2 ? 1.35 : 1.75;
+                h.hitThisStun = false;
+              }
             }
           }
         }
@@ -932,7 +1166,7 @@ export function RpgLocationModal({
               g.vx = -Math.abs(g.vx);
             }
             if (overlaps(p.x, p.y, p.w, p.h, g.x, g.y, g.w, g.h)) {
-              movePlayerWithWalls(g.pushX * dt, g.pushY * dt);
+              movePlayerWithWalls(g.pushX * dt, g.pushY * dt, dt);
               if (windSfxCooldownRef.current <= 0) {
                 playRetroWind(mutedRef.current);
                 windSfxCooldownRef.current = 0.45;
@@ -1016,21 +1250,26 @@ export function RpgLocationModal({
           }
         }
 
-        if (!prompt && s.locationId === 'causeway' && s.causewayActive && !s.ben.defeated) {
-          for (const b of s.boulders) {
-            if (b.active && b.golden && !b.reflected && (b.landed || b.t >= 0.72)) {
-              if (Math.hypot(pcx - b.x, pcy - b.y) <= 52) {
-                prompt = { x: b.x, y: b.y - 10, text: 'A: BAT!' };
-                nextBtnLabel = 'BAT!';
-                break;
-              }
-            }
+        if (!prompt && s.locationId === 'causeway' && !s.ben.defeated) {
+          if (
+            s.ben.state === 'stunned' &&
+            !s.ben.hitThisStun &&
+            Math.hypot(pcx - s.ben.x, pcy - s.ben.y) <= 60
+          ) {
+            prompt = { x: s.ben.x, y: s.ben.y - 24, text: 'A: STRIKE!' };
+            nextBtnLabel = 'STRIKE!';
           }
         }
 
-        if (!prompt && s.locationId === 'navan' && s.navanActive && s.hound.state === 'dizzy') {
-          prompt = { x: pcx, y: p.y - 4, text: 'A: BAT SLIOTAR!' };
-          nextBtnLabel = 'BAT!';
+        if (!prompt && s.locationId === 'navan' && s.hound.state !== 'defeated') {
+          if (
+            s.hound.state === 'stunned' &&
+            !s.hound.hitThisStun &&
+            Math.hypot(pcx - s.hound.x, pcy - s.hound.y) <= 60
+          ) {
+            prompt = { x: s.hound.x, y: s.hound.y - 22, text: 'A: STRIKE!' };
+            nextBtnLabel = 'STRIKE!';
+          }
         }
 
         if (

@@ -222,116 +222,449 @@ function drawRoundhouseRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 /* LOCATION 2 — THE DRUID'S GATE                                             */
 /* ========================================================================= */
 function drawDruidsGateRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Deep woodland border & textured mossy oak clearing
+  const dg = s.druidsGate;
+  const tile = dg.tileSize;
+  const pulse = 0.5 + 0.5 * Math.sin(s.time * 5.2);
+
+  // Outer moss-stone sanctuary perimeter walls
   fillTiledFloor(ctx, 'forestGrass', 0, 0, RPG_W, RPG_H);
-  fillTiledFloor(ctx, 'grass', 54, 40, 372, 194);
+  drawCobbleWall(ctx, 0, 0, RPG_W, 30, 'tomb', true);
+  drawCobbleWall(ctx, 0, 30, 48, 240, 'tomb', false);
+  drawCobbleWall(ctx, 432, 30, 48, 240, 'tomb', false);
+  drawCobbleWall(ctx, 48, 246, 384, 24, 'tomb', false);
 
-  // Subtle earthen ritual path connecting the 3 Ogham stones
-  fillTiledFloor(ctx, 'dirtPath', 120, 100, 240, 26);
+  // Inner carved flagstone floor (relic vault north + puzzle hall south)
+  fillTiledFloor(ctx, 'cavernFloor', 48, 30, 384, 48);
+  fillTiledFloor(ctx, 'tombFloor', 48, 102, 384, 144);
 
-  // Pixel wildflowers & sacred oak leaves
-  for (let i = 0; i < 18; i++) {
-    const fx = 64 + ((i * 73) % 348);
-    const fy = 48 + ((i * 59) % 176);
-    ctx.fillStyle = i % 2 === 0 ? '#a8ff9e' : '#ffe87c';
-    ctx.fillRect(fx, fy, 3, 3);
+  // Subtle recessed 24x24 dungeon tile grid lines in the puzzle hall so Sokoban lanes read clearly
+  ctx.fillStyle = 'rgba(10, 14, 20, 0.22)';
+  for (let col = 2; col <= 18; col++) {
+    ctx.fillRect(col * tile, 102, 1, 144);
+  }
+  for (let row = 4; row <= 10; row++) {
+    ctx.fillRect(48, dg.originY + row * tile, 384, 1);
   }
 
-  // Thick ancient oak tree canopies framing top with 6px drop shadows
-  for (let x = 16; x < RPG_W - 16; x += 44) {
-    ctx.fillStyle = 'rgba(6, 12, 8, 0.36)';
-    ctx.fillRect(x + 2, 32, 34, 6);
-    ctx.fillStyle = '#0e2915';
-    ctx.fillRect(x, 4, 38, 28);
-    ctx.fillStyle = '#1e572a';
-    ctx.fillRect(x + 2, 6, 34, 24);
-    ctx.fillStyle = '#33853e';
-    ctx.fillRect(x + 5, 8, 28, 12);
-    ctx.fillStyle = '#5ab559';
-    ctx.fillRect(x + 8, 9, 14, 4);
+  // Warm torchlight pools framing the iron gate & relic vault
+  drawTorchlightPool(ctx, 204, 88, 42, s.time);
+  drawTorchlightPool(ctx, 276, 88, 42, s.time + 1.4);
+  drawTorchlightPool(ctx, 240, 54, 48, s.time + 0.7);
+
+  // Relic Vault Pedestal at top of room (240, 54) behind the Locked Iron Gate
+  const pedX = 240;
+  const pedY = 54;
+  ctx.fillStyle = '#0e141c';
+  ctx.fillRect(pedX - 20, pedY - 14, 40, 28);
+  ctx.fillStyle = '#4e5b68';
+  ctx.fillRect(pedX - 18, pedY - 12, 36, 24);
+  ctx.fillStyle = '#7b8c9c';
+  ctx.fillRect(pedX - 16, pedY - 10, 32, 4);
+  ctx.fillStyle = dg.gateOpen ? '#7dff8e' : '#f8cc28';
+  ctx.fillRect(pedX - 12, pedY - 6, 24, 12);
+  ctx.fillStyle = '#182430';
+  ctx.fillRect(pedX - 9, pedY - 3, 18, 6);
+
+  // Preview of the Druid's Relic resting on the pedestal before the iron gate opens
+  if (!s.relicDrop.spawned && !s.relicDrop.collected) {
+    const bob = Math.round(Math.sin(s.time * 4.5) * 1.5);
+    ctx.fillStyle = `rgba(125, 255, 142, ${0.18 + pulse * 0.16})`;
+    ctx.fillRect(pedX - 14, pedY - 12 + bob, 28, 22);
+    ctx.fillStyle = '#121814';
+    ctx.fillRect(pedX - 5, pedY - 9 + bob, 10, 16);
+    ctx.fillStyle = '#8b5a2b';
+    ctx.fillRect(pedX - 2, pedY - 7 + bob, 4, 12);
+    ctx.fillStyle = '#7dff8e';
+    ctx.fillRect(pedX - 4, pedY - 8 + bob, 8, 4);
+    ctx.fillStyle = '#f8cc28';
+    ctx.fillRect(pedX - 1, pedY - 2 + bob, 2, 2);
   }
 
-  // 3 Tall Ogham Standing Stones with oval shadows & crisp dark outlines
-  for (const c of s.collectibles) {
-    const sx = px(c.x);
-    const sy = px(c.y);
-    drawOvalShadow(ctx, sx, sy + 14, 13, 4);
-    if (c.collected) {
-      ctx.fillStyle = 'rgba(95, 212, 110, 0.32)';
-      ctx.fillRect(sx - 18, sy - 22, 36, 40);
+  // Dividing Stone Wall (row 3: y = 78..102) with central Locked Iron Gate gap (x = 216..264)
+  drawCobbleWall(ctx, 48, 78, 168, 24, 'mossy', true);
+  drawCobbleWall(ctx, 264, 78, 168, 24, 'mossy', true);
+  // Wall sconces flanking the iron gate
+  for (const sx of [204, 276]) {
+    ctx.fillStyle = '#141418';
+    ctx.fillRect(sx - 4, 84, 8, 10);
+    ctx.fillStyle = '#ff8a2b';
+    ctx.fillRect(sx - 2, 85, 4, 5);
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(sx - 1, 86, 2, 2);
+  }
+
+  // Locked Iron Gate doorway floor threshold
+  ctx.fillStyle = '#252d38';
+  ctx.fillRect(216, 78, 48, 24);
+  ctx.fillStyle = dg.gateOpen ? '#4a7a5c' : '#3a424d';
+  ctx.fillRect(218, 80, 44, 20);
+
+  // Sliding double Iron Gate bars (slides apart smoothly as gateProgress 0 -> 1)
+  const slideOffset = Math.round(dg.gateProgress * 22);
+  if (slideOffset < 22) {
+    const halfW = 24 - slideOffset;
+    // Left gate leaf
+    ctx.fillStyle = '#11161e';
+    ctx.fillRect(216, 78, halfW, 24);
+    ctx.fillStyle = '#5c6a7a';
+    ctx.fillRect(216, 80, halfW, 4);
+    ctx.fillRect(216, 94, halfW, 4);
+    for (let bx = 218; bx < 216 + halfW - 1; bx += 6) {
+      ctx.fillStyle = '#8fa0b3';
+      ctx.fillRect(bx, 78, 3, 24);
+      ctx.fillStyle = '#c8d6e5';
+      ctx.fillRect(bx, 78, 1, 24);
     }
-    ctx.fillStyle = '#141a17';
-    ctx.fillRect(sx - 10, sy - 16, 20, 30);
-    ctx.fillStyle = '#7e8c84';
-    ctx.fillRect(sx - 8, sy - 14, 16, 26);
-    ctx.fillStyle = '#abb8b0';
-    ctx.fillRect(sx - 8, sy - 14, 16, 3);
-    // Carved Ogham stem line & notches
-    ctx.fillStyle = c.collected ? '#7dff8e' : '#f8cc28';
-    ctx.fillRect(sx - 1, sy - 11, 2, 20);
-    ctx.fillRect(sx - 5, sy - 8, 4, 2);
-    ctx.fillRect(sx + 1, sy - 3, 4, 2);
-    ctx.fillRect(sx - 5, sy + 2, 4, 2);
-    ctx.fillRect(sx + 1, sy + 6, 4, 2);
-    // Label underneath
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(sx - 18, sy + 15, 36, 10);
-    ctx.fillStyle = c.collected ? '#7dff8e' : '#fff5b8';
-    ctx.font = 'bold 7px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(c.label, sx, sy + 20);
+    // Right gate leaf
+    const rightX = 264 - halfW;
+    ctx.fillStyle = '#11161e';
+    ctx.fillRect(rightX, 78, halfW, 24);
+    ctx.fillStyle = '#5c6a7a';
+    ctx.fillRect(rightX, 80, halfW, 4);
+    ctx.fillRect(rightX, 94, halfW, 4);
+    for (let bx = rightX + 2; bx < 264 - 1; bx += 6) {
+      ctx.fillStyle = '#8fa0b3';
+      ctx.fillRect(bx, 78, 3, 24);
+      ctx.fillStyle = '#c8d6e5';
+      ctx.fillRect(bx, 78, 1, 24);
+    }
+    // Golden lock sigil on center of closed gate
+    if (!dg.gateOpen) {
+      ctx.fillStyle = '#0e141c';
+      ctx.fillRect(234, 83, 12, 14);
+      ctx.fillStyle = '#f8cc28';
+      ctx.fillRect(236, 85, 8, 10);
+      ctx.fillStyle = '#1a1204';
+      ctx.fillRect(239, 88, 2, 4);
+    }
   }
 
-  drawCounterBadge(ctx, `STONES ${s.collectibles.filter((c) => c.collected).length}/3`);
+  // 3 Recessed Floor Pressure Plates
+  for (const pl of dg.plates) {
+    const x = px(pl.x);
+    const y = px(pl.y);
+    ctx.fillStyle = '#0d141c';
+    ctx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
+    ctx.fillStyle = pl.pressed ? '#1e5c36' : '#263242';
+    ctx.fillRect(x + 3, y + 3, tile - 6, tile - 6);
+    ctx.fillStyle = pl.pressed ? '#7dff8e' : '#f8cc28';
+    ctx.fillRect(x + 5, y + 5, tile - 10, 2);
+    ctx.fillRect(x + 5, y + tile - 7, tile - 10, 2);
+    ctx.fillRect(x + 5, y + 5, 2, tile - 10);
+    ctx.fillRect(x + tile - 7, y + 5, 2, tile - 10);
+    // Inner glowing rune diamond
+    ctx.fillStyle = pl.pressed ? '#d8ffe0' : `rgba(248, 204, 40, ${0.45 + pulse * 0.45})`;
+    ctx.fillRect(x + 10, y + 8, 4, 8);
+    ctx.fillRect(x + 8, y + 10, 8, 4);
+  }
+
+  // Glowing "RESET STONES" Floor Rune near entrance
+  const rr = dg.resetRune;
+  ctx.fillStyle = `rgba(90, 232, 255, ${0.18 + pulse * 0.2})`;
+  ctx.fillRect(rr.x - 3, rr.y - 3, rr.w + 6, rr.h + 6);
+  ctx.fillStyle = '#0c1f2e';
+  ctx.fillRect(rr.x + 1, rr.y + 1, rr.w - 2, rr.h - 2);
+  ctx.fillStyle = '#4ad8ff';
+  ctx.fillRect(rr.x + 2, rr.y + 2, rr.w - 4, 2);
+  ctx.fillRect(rr.x + 2, rr.y + rr.h - 4, rr.w - 4, 2);
+  ctx.fillRect(rr.x + 2, rr.y + 2, 2, rr.h - 4);
+  ctx.fillRect(rr.x + rr.w - 4, rr.y + 2, 2, rr.h - 4);
+  // Circular reset arrow pixel motif
+  ctx.fillStyle = '#d4f8ff';
+  ctx.fillRect(rr.x + 8, rr.y + 7, 8, 2);
+  ctx.fillRect(rr.x + 14, rr.y + 9, 2, 6);
+  ctx.fillRect(rr.x + 8, rr.y + 15, 8, 2);
+  ctx.fillRect(rr.x + 8, rr.y + 11, 2, 4);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(rr.x - 8, rr.y + rr.h + 1, rr.w + 16, 9);
+  ctx.fillStyle = '#8ef0ff';
+  ctx.font = 'bold 6px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('RESET', rr.x + rr.w / 2, rr.y + rr.h + 5);
+
+  // 4 Solid Carved Stone Pillars
+  for (const pil of dg.pillars) {
+    const x = px(pil.x);
+    const y = px(pil.y);
+    ctx.fillStyle = 'rgba(6, 10, 14, 0.42)';
+    ctx.fillRect(x + 2, y + tile - 2, tile - 2, 5);
+    ctx.fillStyle = '#121820';
+    ctx.fillRect(x, y - 4, tile, tile + 4);
+    ctx.fillStyle = '#53606e';
+    ctx.fillRect(x + 2, y - 2, tile - 4, tile);
+    ctx.fillStyle = '#7e8f9f';
+    ctx.fillRect(x + 2, y - 2, tile - 4, 6);
+    ctx.fillStyle = '#a9b8c7';
+    ctx.fillRect(x + 4, y, tile - 8, 2);
+    // Carved Celtic spiral mark on pillar face
+    ctx.fillStyle = '#33404d';
+    ctx.fillRect(x + 7, y + 7, 10, 10);
+    ctx.fillStyle = '#6c7c8c';
+    ctx.fillRect(x + 9, y + 9, 6, 6);
+    ctx.fillStyle = '#33404d';
+    ctx.fillRect(x + 11, y + 11, 2, 2);
+  }
+
+  // 3 Pushable Heavy Carved Standing Stones (Sokoban Blocks)
+  for (const b of dg.blocks) {
+    const x = px(b.x);
+    const y = px(b.y);
+    const onPlate = dg.plates.some((pl) => pl.col === b.col && pl.row === b.row && !b.sliding);
+
+    drawOvalShadow(ctx, x + tile / 2, y + tile + 1, 11, 4);
+    if (onPlate) {
+      ctx.fillStyle = `rgba(125, 255, 142, ${0.26 + pulse * 0.18})`;
+      ctx.fillRect(x - 3, y - 7, tile + 6, tile + 9);
+    }
+    // Tall carved standing stone silhouette with chunky black NES outline
+    ctx.fillStyle = '#0f1419';
+    ctx.fillRect(x + 1, y - 5, tile - 2, tile + 4);
+    ctx.fillStyle = onPlate ? '#6c8f78' : '#7c8b86';
+    ctx.fillRect(x + 3, y - 3, tile - 6, tile);
+    ctx.fillStyle = onPlate ? '#a7d6b5' : '#b2c0ba';
+    ctx.fillRect(x + 3, y - 3, tile - 6, 4);
+    ctx.fillStyle = '#4c5956';
+    ctx.fillRect(x + 3, y + tile - 6, tile - 6, 3);
+    // Glowing Ogham notches carved down center
+    ctx.fillStyle = onPlate ? '#7dff8e' : '#f8cc28';
+    ctx.fillRect(x + 11, y + 2, 2, 14);
+    ctx.fillRect(x + 7, y + 4, 4, 2);
+    ctx.fillRect(x + 13, y + 8, 4, 2);
+    ctx.fillRect(x + 7, y + 12, 4, 2);
+  }
+
+  // Patrolling Stone Sentinel (fires slow directional energy bolts)
+  const sent = dg.sentinel;
+  const sx = px(sent.x);
+  const sy = px(sent.y);
+  drawOvalShadow(ctx, sx, sy + 11, 10, 4);
+  if (sent.telegraphTimer > 0) {
+    ctx.fillStyle = `rgba(255, 86, 178, ${0.28 + pulse * 0.36})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#121218';
+  ctx.fillRect(sx - 10, sy - 11, 20, 22);
+  ctx.fillStyle = '#5a6373';
+  ctx.fillRect(sx - 8, sy - 9, 16, 18);
+  ctx.fillStyle = '#8d99ab';
+  ctx.fillRect(sx - 8, sy - 9, 16, 4);
+  // Glowing Sentinel eye core
+  ctx.fillStyle = '#1a0c24';
+  ctx.fillRect(sx - 5, sy - 3, 10, 7);
+  ctx.fillStyle = sent.telegraphTimer > 0 ? '#ffffff' : '#ff4d94';
+  ctx.fillRect(sx - 3, sy - 1, 6, 4);
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(sx - 1, sy, 2, 2);
+
+  // Sentinel Directional Energy Bolts
+  for (const bolt of dg.bolts) {
+    if (!bolt.active) continue;
+    const bx = px(bolt.x);
+    const by = px(bolt.y);
+    ctx.fillStyle = 'rgba(255, 77, 148, 0.38)';
+    ctx.fillRect(bx - 7, by - 7, 14, 14);
+    ctx.fillStyle = '#1a0616';
+    ctx.fillRect(bx - 5, by - 5, 10, 10);
+    ctx.fillStyle = '#ff4d94';
+    ctx.fillRect(bx - 3, by - 3, 6, 6);
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(bx - 1, by - 1, 2, 2);
+  }
+
+  const pressedCount = dg.plates.filter((pl) => pl.pressed).length;
+  drawCounterBadge(ctx, dg.gateOpen ? 'GATE OPEN!' : `PLATES ${pressedCount}/3`);
 }
 
 /* ========================================================================= */
 /* LOCATION 3 — THE HILL OF TARA                                             */
 /* ========================================================================= */
 function drawTaraRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
+  const tg = s.taraGauntlet;
+  const pulse = 0.5 + 0.5 * Math.sin(s.time * 5.2);
+  const wrongFlash = tg.wrongFlashTimer > 0 && Math.floor(tg.wrongFlashTimer * 18) % 2 === 0;
+
+  // Outer emerald royal hilltop ringfort embankment
   fillTiledFloor(ctx, 'forestGrass', 0, 0, RPG_W, RPG_H);
-  // Royal hilltop ringfort earthwork
-  drawCobbleWall(ctx, 36, 28, 408, 218, 'mossy', false);
-  fillTiledFloor(ctx, 'grass', 48, 38, 384, 198);
-  // Top embankment drop shadow
+  drawCobbleWall(ctx, 0, 0, RPG_W, 32, 'mossy', true);
+  drawCobbleWall(ctx, 0, 32, 46, 238, 'mossy', false);
+  drawCobbleWall(ctx, 434, 32, 46, 238, 'mossy', false);
+  drawCobbleWall(ctx, 46, 244, 388, 26, 'mossy', false);
+
+  // Inner grassy hillfort arena
+  fillTiledFloor(ctx, 'grass', 46, 32, 388, 212);
   ctx.fillStyle = 'rgba(8, 16, 10, 0.34)';
-  ctx.fillRect(48, 38, 384, 6);
+  ctx.fillRect(46, 32, 388, 6);
 
-  // Textured ceremonial dirt path up to Lia Fáil
-  fillTiledFloor(ctx, 'dirtPath', 222, 86, 36, 148);
+  // Ceremonial stone-ringed dirt paths linking the 4 corner provinces & central Lia Fáil
+  fillTiledFloor(ctx, 'dirtPath', 226, 46, 28, 186);
+  fillTiledFloor(ctx, 'dirtPath', 80, 120, 320, 24);
 
-  // Lia Fáil (Stone of Destiny) standing stone at northern crest
+  // Central stone dais beneath Lia Fáil
+  ctx.fillStyle = '#20262b';
+  ctx.fillRect(204, 92, 72, 68);
+  ctx.fillStyle = '#586470';
+  ctx.fillRect(207, 95, 66, 62);
+  ctx.fillStyle = '#7b8a99';
+  ctx.fillRect(211, 99, 58, 54);
+  ctx.fillStyle = tg.barrierShattered ? '#3e6e4e' : '#3a4654';
+  ctx.fillRect(215, 103, 50, 46);
+
+  // Lia Fáil (Stone of Destiny) in the center of the hillfort
   const lx = 240;
-  const ly = 68;
-  if (s.hearthLit) {
-    ctx.fillStyle = 'rgba(248, 204, 40, 0.36)';
-    ctx.fillRect(lx - 24, ly - 24, 48, 46);
+  const ly = 118;
+  drawOvalShadow(ctx, lx, ly + 13, 13, 4);
+  if (tg.barrierShattered) {
+    ctx.fillStyle = `rgba(248, 204, 40, ${0.26 + pulse * 0.2})`;
+    ctx.fillRect(lx - 18, ly - 18, 36, 34);
   }
-  ctx.fillStyle = '#2b241c';
-  ctx.fillRect(lx - 11, ly - 18, 22, 32);
-  ctx.fillStyle = s.hearthLit ? '#ffe680' : '#a69e90';
-  ctx.fillRect(lx - 9, ly - 16, 18, 28);
-  ctx.fillStyle = s.hearthLit ? '#ffffff' : '#d6cfc2';
-  ctx.fillRect(lx - 6, ly - 12, 4, 20);
+  ctx.fillStyle = '#181614';
+  ctx.fillRect(lx - 10, ly - 15, 20, 28);
+  ctx.fillStyle = tg.barrierShattered ? '#ffe680' : '#a8a296';
+  ctx.fillRect(lx - 8, ly - 13, 16, 24);
+  ctx.fillStyle = tg.barrierShattered ? '#ffffff' : '#dbd5c9';
+  ctx.fillRect(lx - 5, ly - 10, 4, 17);
+  // Carved royal spiral
+  ctx.fillStyle = tg.barrierShattered ? '#c97a0c' : '#6c665d';
+  ctx.fillRect(lx, ly - 5, 4, 8);
 
-  // 3 Royal Treasures around the hilltop
-  for (const c of s.collectibles) {
-    if (c.collected) continue;
-    const bob = Math.sin(s.time * 5 + c.x) * 2;
-    const cx = px(c.x);
-    const cy = px(c.y + bob);
-    ctx.fillStyle = 'rgba(248, 204, 40, 0.35)';
-    ctx.fillRect(cx - 12, cy - 12, 24, 24);
-    ctx.fillStyle = '#3b2406';
-    ctx.fillRect(cx - 8, cy - 8, 16, 16);
+  // Preview of Golden Torc of Tara resting in front of Lia Fáil before barrier shatters
+  if (!s.relicDrop.spawned && !s.relicDrop.collected) {
+    const bob = Math.round(Math.sin(s.time * 4.8) * 1.5);
+    const rx = 240;
+    const ry = 144 + bob;
+    ctx.fillStyle = `rgba(248, 204, 40, ${0.22 + pulse * 0.18})`;
+    ctx.fillRect(rx - 10, ry - 8, 20, 16);
+    ctx.fillStyle = '#2b1b04';
+    ctx.fillRect(rx - 7, ry - 6, 14, 11);
     ctx.fillStyle = '#f8cc28';
-    ctx.fillRect(cx - 6, cy - 6, 12, 12);
+    ctx.fillRect(rx - 5, ry - 4, 10, 7);
+    ctx.fillStyle = '#3a4654';
+    ctx.fillRect(rx - 3, ry - 2, 6, 4);
     ctx.fillStyle = '#fff9cc';
-    ctx.fillRect(cx - 3, cy - 3, 5, 5);
+    ctx.fillRect(rx - 5, ry + 1, 2, 2);
+    ctx.fillRect(rx + 3, ry + 1, 2, 2);
   }
 
-  drawCounterBadge(ctx, `GIFTS ${s.collectibles.filter((c) => c.collected).length}/3`);
+  // Glowing Magical Barrier enclosing the Lia Fáil & Relic until the 4-plate sequence is completed!
+  if (!tg.barrierShattered) {
+    const bx = 204;
+    const by = 92;
+    const bw = 72;
+    const bh = 68;
+    ctx.fillStyle = `rgba(92, 214, 255, ${0.16 + pulse * 0.12})`;
+    ctx.fillRect(bx, by, bw, bh);
+    // Shimmering vertical magic energy ribs
+    ctx.fillStyle = `rgba(255, 232, 124, ${0.32 + pulse * 0.3})`;
+    for (let gx = bx + 8; gx < bx + bw - 4; gx += 12) {
+      ctx.fillRect(gx, by + 3, 2, bh - 6);
+    }
+    // Crisp glowing rune perimeter frame
+    ctx.strokeStyle = pulse > 0.5 ? '#7cf0ff' : '#f8cc28';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(bx + 1.5, by + 1.5, bw - 3, bh - 3);
+    // Corner barrier pylons
+    for (const [pxc, pyc] of [
+      [bx, by],
+      [bx + bw - 8, by],
+      [bx, by + bh - 8],
+      [bx + bw - 8, by + bh - 8],
+    ]) {
+      ctx.fillStyle = '#121822';
+      ctx.fillRect(pxc, pyc, 8, 8);
+      ctx.fillStyle = '#7cf0ff';
+      ctx.fillRect(pxc + 2, pyc + 2, 4, 4);
+    }
+  }
+
+  // 4 Carved Corner Provincial Rune Plates (Ulster, Leinster, Connacht, Munster)
+  for (const pl of tg.plates) {
+    const x = px(pl.x);
+    const y = px(pl.y);
+    if (pl.lit) {
+      ctx.fillStyle = `rgba(125, 255, 142, ${0.26 + pulse * 0.18})`;
+      ctx.fillRect(x - 4, y - 4, pl.w + 8, pl.h + 8);
+    } else if (wrongFlash) {
+      ctx.fillStyle = 'rgba(255, 59, 48, 0.55)';
+      ctx.fillRect(x - 4, y - 4, pl.w + 8, pl.h + 8);
+    }
+    ctx.fillStyle = '#10161e';
+    ctx.fillRect(x, y, pl.w, pl.h);
+    ctx.fillStyle = wrongFlash ? '#a81e18' : pl.lit ? '#236e3f' : '#2e3846';
+    ctx.fillRect(x + 2, y + 2, pl.w - 4, pl.h - 4);
+    // Provincial crest border & inner carved rune
+    ctx.fillStyle = wrongFlash ? '#ff6b57' : pl.lit ? '#7dff8e' : pl.accent;
+    ctx.fillRect(x + 4, y + 4, pl.w - 8, 2);
+    ctx.fillRect(x + 4, y + pl.h - 6, pl.w - 8, 2);
+    ctx.fillRect(x + 4, y + 4, 2, pl.h - 8);
+    ctx.fillRect(x + pl.w - 6, y + 4, 2, pl.h - 8);
+    // Center Celtic diamond
+    ctx.fillStyle = pl.lit ? '#ffffff' : pl.accent;
+    ctx.fillRect(x + 12, y + 9, 4, 10);
+    ctx.fillRect(x + 9, y + 12, 10, 4);
+
+    // Crisp province name plaque underneath each plate
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(x - 10, y + pl.h + 1, pl.w + 20, 10);
+    ctx.fillStyle = wrongFlash ? '#ff8888' : pl.lit ? '#7dff8e' : '#fff5b8';
+    ctx.font = 'bold 7px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pl.name, x + pl.w / 2, y + pl.h + 6);
+  }
+
+  // 2 Patrolling Stone Sentinels guarding the four corners
+  for (const sent of tg.sentinels) {
+    const sx = px(sent.x);
+    const sy = px(sent.y);
+    drawOvalShadow(ctx, sx, sy + 11, 10, 4);
+    if (!tg.barrierShattered && sent.telegraphTimer > 0) {
+      ctx.fillStyle = `rgba(255, 86, 178, ${0.28 + pulse * 0.36})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#121218';
+    ctx.fillRect(sx - 10, sy - 11, 20, 22);
+    ctx.fillStyle = tg.barrierShattered ? '#4c545e' : '#5e6878';
+    ctx.fillRect(sx - 8, sy - 9, 16, 18);
+    ctx.fillStyle = '#929eb0';
+    ctx.fillRect(sx - 8, sy - 9, 16, 4);
+    // Glowing eye core (dims once barrier shatters)
+    ctx.fillStyle = '#1a0c24';
+    ctx.fillRect(sx - 5, sy - 3, 10, 7);
+    if (!tg.barrierShattered) {
+      ctx.fillStyle = sent.telegraphTimer > 0 ? '#ffffff' : '#ff4d94';
+      ctx.fillRect(sx - 3, sy - 1, 6, 4);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(sx - 1, sy, 2, 2);
+    }
+  }
+
+  // Slow, clearly visible directional Sentinel Energy Bolts
+  for (const bolt of tg.bolts) {
+    if (!bolt.active) continue;
+    const bx = px(bolt.x);
+    const by = px(bolt.y);
+    ctx.fillStyle = 'rgba(255, 77, 148, 0.4)';
+    ctx.fillRect(bx - 7, by - 7, 14, 14);
+    ctx.fillStyle = '#1a0616';
+    ctx.fillRect(bx - 5, by - 5, 10, 10);
+    ctx.fillStyle = '#ff4d94';
+    ctx.fillRect(bx - 3, by - 3, 6, 6);
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(bx - 1, by - 1, 2, 2);
+  }
+
+  // Brief red error vignette flash when stepping on the wrong plate
+  if (wrongFlash) {
+    ctx.fillStyle = 'rgba(255, 42, 36, 0.22)';
+    ctx.fillRect(46, 32, 388, 212);
+  }
+
+  drawCounterBadge(ctx, tg.barrierShattered ? 'BARRIER OPEN!' : `RUNES ${tg.nextIndex}/4`);
 }
 
 /* ========================================================================= */

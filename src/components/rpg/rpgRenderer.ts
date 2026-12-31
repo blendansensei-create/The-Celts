@@ -52,23 +52,109 @@ export interface MirrorPedestal {
   targetDir: FacingDir;
 }
 
-export interface Boulder {
+export interface RollingBoulder {
   id: number;
   x: number;
   y: number;
-  startX: number;
-  startY: number;
+  vx: number;
+  vy: number;
+  r: number;
+  spin: number;
+  active: boolean;
+}
+
+export interface ShockwaveRing {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  speed: number;
+  hitPlayer: boolean;
+  active: boolean;
+}
+
+export interface SokobanBlock {
+  id: number;
+  col: number;
+  row: number;
+  startCol: number;
+  startRow: number;
+  x: number;
+  y: number;
   targetX: number;
   targetY: number;
-  t: number; // 0..1 flight progress
-  duration: number;
-  golden: boolean;
-  landed: boolean;
-  stayTimer: number;
-  reflected: boolean;
+  sliding: boolean;
+}
+
+export interface SokobanPlate {
+  col: number;
+  row: number;
+  x: number;
+  y: number;
+  pressed: boolean;
+}
+
+export interface SentinelBolt {
+  x: number;
+  y: number;
   vx: number;
   vy: number;
   active: boolean;
+}
+
+export interface DruidsGatePuzzle {
+  tileSize: number;
+  originY: number;
+  blocks: SokobanBlock[];
+  plates: SokobanPlate[];
+  pillars: Array<{ col: number; row: number; x: number; y: number }>;
+  resetRune: { x: number; y: number; w: number; h: number; cooldown: number };
+  gateOpen: boolean;
+  gateProgress: number;
+  pushIntentDir: FacingDir | null;
+  pushIntentTimer: number;
+  sentinel: {
+    x: number;
+    y: number;
+    vx: number;
+    minX: number;
+    maxX: number;
+    fireCooldown: number;
+    telegraphTimer: number;
+  };
+  bolts: SentinelBolt[];
+}
+
+export interface TaraProvincePlate {
+  id: 'ulster' | 'leinster' | 'munster' | 'connacht';
+  name: string;
+  order: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  accent: string;
+  lit: boolean;
+}
+
+export interface TaraSentinel {
+  x: number;
+  y: number;
+  vx: number;
+  minX: number;
+  maxX: number;
+  fireCooldown: number;
+  telegraphTimer: number;
+}
+
+export interface TaraGauntlet {
+  plates: TaraProvincePlate[];
+  nextIndex: number;
+  lastSteppedPlateId: string | null;
+  wrongFlashTimer: number;
+  barrierShattered: boolean;
+  sentinels: TaraSentinel[];
+  bolts: SentinelBolt[];
 }
 
 export interface SliotarShot {
@@ -139,22 +225,33 @@ export interface RpgRenderState {
   beamPath: Array<{ x: number; y: number }>;
   altarLit: boolean;
 
-  // Location 5: Giant's Causeway (Benandonner)
+  // Location 2: The Druid's Gate (Sokoban Push-Block & Locked Iron Gate)
+  druidsGate: DruidsGatePuzzle;
+
+  // Location 5: Giant's Causeway (Benandonner 6-HP Multi-Phase Boss Arena)
   causewayActive: boolean;
+  basaltPillars: Rect[];
   ben: {
     x: number;
     y: number;
     hp: number;
     maxHp: number;
+    state: 'walk' | 'slam_telegraph' | 'stunned' | 'defeated';
+    stateTimer: number;
+    hitThisStun: boolean;
+    boulderTimer: number;
     flashTimer: number;
     throwAnim: number;
-    retreating: boolean;
-    retreatY: number;
+    facing: 1 | -1;
     defeated: boolean;
   };
-  boulders: Boulder[];
+  rollingBoulders: RollingBoulder[];
+  shockwaves: ShockwaveRing[];
 
-  // Location 6: Navan Fort (Culann's Hound)
+  // Location 3: Hill of Tara (Split-Clue Provincial Sequence & Sentinel Gauntlet)
+  taraGauntlet: TaraGauntlet;
+
+  // Location 6: Navan Fort (Pure 6-HP Pillar-Bait Spectral Hound Boss Arena)
   navanActive: boolean;
   standingStones: Rect[];
   hound: {
@@ -162,12 +259,14 @@ export interface RpgRenderState {
     y: number;
     hp: number;
     maxHp: number;
-    state: 'idle' | 'stalk' | 'telegraph' | 'charge' | 'dizzy' | 'calm';
+    state: 'idle' | 'prowl' | 'telegraph' | 'charge' | 'stunned' | 'defeated';
     stateTimer: number;
     chargeDx: number;
     chargeDy: number;
     telegraphTargetX: number;
     telegraphTargetY: number;
+    hitThisStun: boolean;
+    chargesRemaining: number;
     flashTimer: number;
     facing: 1 | -1;
   };
@@ -260,10 +359,22 @@ export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState)
   // (keeps "A: TALK" 100% crisp and unblurred at every DPI!)
 
   // Compact red retro Boss HP bar at top-center during boss fights
-  if (s.locationId === 'causeway' && s.causewayActive && !s.ben.defeated) {
-    drawBossHpBar(ctx, 'BENANDONNER', s.ben.hp, s.ben.maxHp);
-  } else if (s.locationId === 'navan' && s.navanActive && s.hound.state !== 'calm') {
-    drawBossHpBar(ctx, "CULANN'S HOUND", s.hound.hp, s.hound.maxHp);
+  if (s.locationId === 'causeway' && !s.ben.defeated) {
+    const label =
+      s.ben.hp <= 3
+        ? 'BENANDONNER · PHASE 2!'
+        : s.ben.state === 'stunned'
+        ? 'BENANDONNER (STUNNED — STRIKE!)'
+        : 'BENANDONNER THE GIANT';
+    drawBossHpBar(ctx, label, s.ben.hp, s.ben.maxHp);
+  } else if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
+    const label =
+      s.hound.state === 'stunned'
+        ? 'SPECTRAL HOUND (STUNNED — STRIKE!)'
+        : s.hound.hp <= 3
+        ? 'SPECTRAL HOUND · PHASE 2!'
+        : 'SPECTRAL HOUND OF CULANN';
+    drawBossHpBar(ctx, label, s.hound.hp, s.hound.maxHp);
   } else if (s.locationId === 'rathcroghan' && s.rathcroghanActive && !s.guardian.defeated) {
     drawBossHpBar(ctx, 'OTHERWORLD GUARDIAN', s.guardian.hp, s.guardian.maxHp);
   } else if (s.locationId === 'cashel' && s.cashelActive && s.champion.state !== 'bow') {
@@ -425,23 +536,21 @@ function drawNewgrangeRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 }
 
 /* ========================================================================= */
-/* LOCATION 5 — GIANT'S CAUSEWAY (Boss Battle: Benandonner)                  */
+/* LOCATION 5 — GIANT'S CAUSEWAY (Pure 6-HP Multi-Phase Benandonner Arena)   */
 /* ========================================================================= */
 function drawCausewayRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Crashing animated 16-bit Atlantic Ocean waves
+  // Crashing animated 16-bit Atlantic Ocean waves surrounding the basalt causeway
   drawAnimatedPixelWaves(ctx, 0, 0, RPG_W, RPG_H, s.time);
 
-  // Northern Scottish/Antrim basalt cliff where Benandonner stands (with 6px drop shadow into sea)
-  drawCobbleWall(ctx, 76, 0, 328, 60, 'mossy', true);
-  fillTiledFloor(ctx, 'cliffGrass', 80, 0, 320, 16);
-
   // Hexagonal grey pixel basalt column arena!
-  const arenaX = 68;
-  const arenaY = 82;
-  const arenaW = 344;
-  const arenaH = 180;
-  ctx.fillStyle = '#22262b';
-  ctx.fillRect(arenaX - 4, arenaY - 4, arenaW + 8, arenaH + 8);
+  const arenaX = 56;
+  const arenaY = 44;
+  const arenaW = 368;
+  const arenaH = 206;
+  ctx.fillStyle = '#1b1f26';
+  ctx.fillRect(arenaX - 5, arenaY - 5, arenaW + 10, arenaH + 10);
+  ctx.fillStyle = '#3c434d';
+  ctx.fillRect(arenaX - 3, arenaY - 3, arenaW + 6, arenaH + 6);
 
   const hexW = 24;
   const hexH = 18;
@@ -454,73 +563,105 @@ function drawCausewayRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
         continue;
       }
       const shade = (row * 3 + col * 5) % 3;
-      ctx.fillStyle = '#2d3138';
+      ctx.fillStyle = '#262a31';
       ctx.fillRect(hx, hy, hexW, hexH);
-      ctx.fillStyle = shade === 0 ? '#767d85' : shade === 1 ? '#646b73' : '#858d96';
+      ctx.fillStyle = shade === 0 ? '#717982' : shade === 1 ? '#5f666f' : '#808892';
       ctx.fillRect(hx + 2, hy + 2, hexW - 4, hexH - 4);
       ctx.fillStyle = '#a3acb5';
       ctx.fillRect(hx + 3, hy + 2, hexW - 8, 2);
     }
   }
 
-  // Subtle dashed battle trigger line across southern causeway before boss activates
-  if (!s.causewayActive && !s.ben.defeated) {
-    ctx.fillStyle = '#f8cc28';
-    for (let x = arenaX + 12; x < arenaX + arenaW - 12; x += 18) {
-      ctx.fillRect(x, 190, 10, 2);
-    }
+  // Subtle carved battle crest at center of basalt arena
+  ctx.strokeStyle = 'rgba(248, 204, 40, 0.25)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(240, 146, 34, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Red Ground Slam Telegraph Warning Zone on floor!
+  if (!s.ben.defeated && s.ben.state === 'slam_telegraph') {
+    const blink = Math.floor(s.time * 18) % 2 === 0;
+    ctx.save();
+    ctx.fillStyle = blink ? 'rgba(240, 42, 32, 0.32)' : 'rgba(240, 42, 32, 0.14)';
+    ctx.beginPath();
+    ctx.arc(s.ben.x, s.ben.y + 8, 52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = blink ? '#ff4438' : '#ffe066';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.arc(s.ben.x, s.ben.y + 8, 134, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // Draw Benandonner on the northern cliff!
-  if (!s.ben.defeated || s.ben.retreating) {
-    drawBenandonner(ctx, s.ben, s.time);
+  // Expanding Ground Slam Shockwave Rings!
+  for (const ring of s.shockwaves) {
+    if (!ring.active) continue;
+    const alpha = Math.max(0.2, 1 - ring.radius / ring.maxRadius);
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 86, 38, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(px(ring.x), px(ring.y), px(ring.radius), 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(255, 232, 118, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(px(ring.x), px(ring.y), px(ring.radius), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // Draw incoming & reflected boulders with crisp ground landing-shadow telegraphs!
-  for (const b of s.boulders) {
+  // 4 Tall Hexagonal Basalt Cover Pillars (block rolling boulders & Ground Slam shockwaves!)
+  for (const pil of s.basaltPillars) {
+    drawOvalShadow(ctx, pil.x + pil.w / 2, pil.y + pil.h + 2, 18, 6);
+    // Tall dark basalt column body
+    ctx.fillStyle = '#15181d';
+    ctx.fillRect(pil.x - 2, pil.y - 12, pil.w + 4, pil.h + 12);
+    ctx.fillStyle = '#484f59';
+    ctx.fillRect(pil.x, pil.y - 10, pil.w, pil.h + 8);
+    // Fluted hexagonal vertical facets
+    ctx.fillStyle = '#333840';
+    ctx.fillRect(pil.x + 2, pil.y - 2, 6, pil.h - 2);
+    ctx.fillRect(pil.x + pil.w - 8, pil.y - 2, 6, pil.h - 2);
+    ctx.fillStyle = '#626b78';
+    ctx.fillRect(pil.x + 9, pil.y - 2, 10, pil.h - 2);
+    // Sunlit flat hexagonal cap on top
+    ctx.fillStyle = '#9aa3ad';
+    ctx.fillRect(pil.x + 2, pil.y - 10, pil.w - 4, 9);
+    ctx.fillStyle = '#cad2db';
+    ctx.fillRect(pil.x + 4, pil.y - 9, pil.w - 8, 3);
+    // Tiny moss tuft on top corner
+    ctx.fillStyle = '#3e8c45';
+    ctx.fillRect(pil.x + 4, pil.y - 6, 6, 3);
+  }
+
+  // Draw Rolling Basalt Boulders across the floor
+  for (const b of s.rollingBoulders) {
     if (!b.active) continue;
-    // Telegraph dark shadow circle on the basalt floor
-    if (!b.reflected) {
-      const shadowScale = b.landed ? 1 : 0.45 + 0.55 * b.t;
-      const sw = px(20 * shadowScale);
-      const sh = px(10 * shadowScale);
-      ctx.fillStyle = b.golden ? 'rgba(248, 204, 40, 0.42)' : 'rgba(12, 16, 22, 0.52)';
-      ctx.fillRect(px(b.targetX - sw / 2), px(b.targetY - sh / 2), sw, sh);
-      if (b.golden && !b.landed) {
-        ctx.fillStyle = '#fff5b8';
-        ctx.fillRect(px(b.targetX - 3), px(b.targetY - 1), 6, 2);
-      }
-    }
-
-    // Parabolic visual height while flying
-    const arcLift = b.landed || b.reflected ? 0 : Math.sin(b.t * Math.PI) * 56;
     const bx = px(b.x);
-    const by = px(b.y - arcLift);
+    const by = px(b.y);
+    drawOvalShadow(ctx, bx, by + b.r - 1, b.r + 2, 4);
+    ctx.fillStyle = '#14171c';
+    ctx.fillRect(bx - b.r, by - b.r + 2, b.r * 2, b.r * 2 - 4);
+    ctx.fillRect(bx - b.r + 2, by - b.r, b.r * 2 - 4, b.r * 2);
+    ctx.fillStyle = '#68707a';
+    ctx.fillRect(bx - b.r + 2, by - b.r + 2, b.r * 2 - 4, b.r * 2 - 4);
+    // Rotating highlight facet showing the boulder rolling!
+    const spinOffX = Math.round(Math.cos(b.spin) * 3);
+    const spinOffY = Math.round(Math.sin(b.spin) * 3);
+    ctx.fillStyle = '#a8b1bc';
+    ctx.fillRect(bx - 3 + spinOffX, by - 3 + spinOffY, 5, 4);
+    ctx.fillStyle = '#363b42';
+    ctx.fillRect(bx - 2 - spinOffX, by - 1 - spinOffY, 4, 4);
+  }
 
-    if (b.golden) {
-      // Sparkling golden boulder!
-      const glow = Math.floor(s.time * 10) % 2 === 0 ? 3 : 5;
-      ctx.fillStyle = 'rgba(255, 224, 92, 0.35)';
-      ctx.fillRect(bx - 10 - glow, by - 10 - glow, 20 + glow * 2, 20 + glow * 2);
-      ctx.fillStyle = '#5c3804';
-      ctx.fillRect(bx - 9, by - 7, 18, 14);
-      ctx.fillRect(bx - 7, by - 9, 14, 18);
-      ctx.fillStyle = '#f8cc28';
-      ctx.fillRect(bx - 7, by - 6, 14, 12);
-      ctx.fillRect(bx - 6, by - 7, 12, 14);
-      ctx.fillStyle = '#fff9cc';
-      ctx.fillRect(bx - 5, by - 5, 6, 5);
-    } else {
-      // Heavy grey basalt boulder
-      ctx.fillStyle = '#1b1f24';
-      ctx.fillRect(bx - 9, by - 7, 18, 14);
-      ctx.fillRect(bx - 7, by - 9, 14, 18);
-      ctx.fillStyle = '#6f7780';
-      ctx.fillRect(bx - 7, by - 6, 14, 12);
-      ctx.fillRect(bx - 6, by - 7, 12, 14);
-      ctx.fillStyle = '#9ea6b0';
-      ctx.fillRect(bx - 5, by - 5, 5, 4);
-    }
+  // Draw Benandonner the Giant inside the arena!
+  if (!s.ben.defeated) {
+    drawBenandonner(ctx, s.ben, s.time);
   }
 }
 
@@ -530,146 +671,219 @@ function drawBenandonner(
   time: number
 ) {
   const x = px(ben.x);
-  const y = px(ben.retreating ? ben.retreatY : ben.y);
-  const scale = ben.retreating ? Math.max(0.45, 1 - (ben.y - ben.retreatY) / 45) : 1;
-  const flash = ben.flashTimer > 0 && Math.floor(ben.flashTimer * 18) % 2 === 0;
+  const y = px(ben.y);
+  const hitFlash = ben.flashTimer > 0 && Math.floor(ben.flashTimer * 20) % 2 === 0;
+  const redTelegraph = ben.state === 'slam_telegraph' && Math.floor(time * 18) % 2 === 0;
+  const yellowStun = ben.state === 'stunned' && Math.floor(time * 14) % 2 === 0;
+
+  const tintMain = hitFlash
+    ? '#ffffff'
+    : redTelegraph
+    ? '#ff3b30'
+    : yellowStun
+    ? '#ffe047'
+    : null;
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(scale, scale);
 
-  // Giant Scottish Warrior pixel sprite (friendly retro cartoon proportions)
-  const bob = Math.floor(time * 5) % 2;
-  const armLift = ben.throwAnim > 0 ? -10 : 0;
+  const bob = ben.state === 'walk' ? Math.floor(time * 6) % 2 : 0;
+  const clubRaised = ben.state === 'slam_telegraph';
+  const clubStuck = ben.state === 'stunned';
+  const armLift = clubRaised ? -14 : ben.throwAnim > 0 ? -9 : 0;
 
   // Grounded oval shadow under Benandonner
-  drawOvalShadow(ctx, 0, 18, 18, 5);
+  drawOvalShadow(ctx, 0, 18, 20, 6);
 
   // Boots with dark outlines
   ctx.fillStyle = '#12100e';
   ctx.fillRect(-15, 13, 12, 8);
   ctx.fillRect(3, 13, 12, 8);
-  ctx.fillStyle = flash ? '#ffffff' : '#3a2210';
+  ctx.fillStyle = tintMain ?? '#3a2210';
   ctx.fillRect(-14, 14, 10, 6);
   ctx.fillRect(4, 14, 10, 6);
+
   // Broad tartan tunic torso
-  ctx.fillStyle = flash ? '#ffffff' : '#181410';
+  ctx.fillStyle = hitFlash ? '#ffffff' : '#181410';
   ctx.fillRect(-18, -8 + bob, 36, 24);
-  ctx.fillStyle = flash ? '#fff9cc' : '#8c281c';
+  ctx.fillStyle = tintMain ?? (ben.hp <= 3 ? '#b02418' : '#8c281c');
   ctx.fillRect(-16, -6 + bob, 32, 20);
-  ctx.fillStyle = flash ? '#ffffff' : '#1d6e35';
+  ctx.fillStyle = tintMain ?? '#1d6e35';
   ctx.fillRect(-16, 0 + bob, 32, 4);
   ctx.fillRect(-4, -6 + bob, 8, 20);
   ctx.fillStyle = '#f8cc28';
   ctx.fillRect(-5, 8 + bob, 10, 4);
+
   // Arms
-  ctx.fillStyle = flash ? '#ffffff' : '#fcd8a8';
+  ctx.fillStyle = tintMain ?? '#fcd8a8';
   ctx.fillRect(-24, -4 + bob + armLift, 8, 12);
   ctx.fillRect(16, -4 + bob + armLift, 8, 12);
+
+  // Massive Stone-Bound Giant Club!
+  if (clubStuck) {
+    // Jammed deep into the basalt floor right in front of him with rock cracks!
+    ctx.fillStyle = '#14171c';
+    ctx.fillRect(13, 2, 14, 22);
+    ctx.fillStyle = '#5c381a';
+    ctx.fillRect(17, 3, 6, 10);
+    ctx.fillStyle = '#7b838c';
+    ctx.fillRect(15, 11, 10, 11);
+    ctx.fillStyle = '#ffe066';
+    ctx.fillRect(11, 19, 18, 3);
+  } else if (clubRaised) {
+    // Raised high above head flashing red!
+    ctx.fillStyle = '#14171c';
+    ctx.fillRect(14, -42, 14, 28);
+    ctx.fillStyle = '#6e4320';
+    ctx.fillRect(18, -24, 6, 10);
+    ctx.fillStyle = redTelegraph ? '#ff5442' : '#7b838c';
+    ctx.fillRect(16, -40, 10, 18);
+  } else {
+    // Held menacingly at right side
+    ctx.fillStyle = '#14171c';
+    ctx.fillRect(20, -14 + bob, 10, 26);
+    ctx.fillStyle = '#6e4320';
+    ctx.fillRect(23, -2 + bob, 4, 12);
+    ctx.fillStyle = '#7b838c';
+    ctx.fillRect(21, -12 + bob, 8, 12);
+  }
+
   // Head & huge fiery ginger beard
-  ctx.fillStyle = flash ? '#ffffff' : '#181410';
+  ctx.fillStyle = hitFlash ? '#ffffff' : '#181410';
   ctx.fillRect(-12, -24 + bob, 24, 18);
-  ctx.fillStyle = flash ? '#fff9cc' : '#fcd8a8';
+  ctx.fillStyle = tintMain ?? '#fcd8a8';
   ctx.fillRect(-10, -22 + bob, 20, 10);
-  // Iron helmet with tiny cartoon horns
-  ctx.fillStyle = flash ? '#ffffff' : '#7b838c';
+  // Iron helmet with cartoon horns
+  ctx.fillStyle = tintMain ?? '#7b838c';
   ctx.fillRect(-12, -26 + bob, 24, 7);
   ctx.fillStyle = '#fff5d6';
   ctx.fillRect(-17, -28 + bob, 5, 4);
   ctx.fillRect(12, -28 + bob, 5, 4);
   // Fierce retro eyes
-  ctx.fillStyle = '#12100e';
+  ctx.fillStyle = clubStuck ? '#ffe047' : ben.hp <= 3 ? '#ff3b30' : '#12100e';
   ctx.fillRect(-6, -18 + bob, 3, 3);
   ctx.fillRect(3, -18 + bob, 3, 3);
   // Big ginger beard
-  ctx.fillStyle = flash ? '#ffffff' : '#c94312';
+  ctx.fillStyle = tintMain ?? '#c94312';
   ctx.fillRect(-12, -13 + bob, 24, 11);
-  ctx.fillStyle = flash ? '#fff9cc' : '#f07428';
+  ctx.fillStyle = tintMain ?? '#f07428';
   ctx.fillRect(-8, -12 + bob, 16, 6);
+
+  // Circling bright yellow dizzy stars above head while club is stuck (STUNNED!)
+  if (clubStuck) {
+    for (let i = 0; i < 3; i++) {
+      const a = time * 6.5 + (i * Math.PI * 2) / 3;
+      const sx = px(Math.cos(a) * 16);
+      const sy = px(-34 + Math.sin(a) * 5);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(sx - 3, sy - 3, 7, 7);
+      ctx.fillStyle = i % 2 === 0 ? '#ffe047' : '#ffffff';
+      ctx.fillRect(sx - 2, sy - 2, 5, 5);
+    }
+  }
 
   ctx.restore();
 }
 
 /* ========================================================================= */
-/* LOCATION 6 — NAVAN FORT / EMAIN MACHA (Boss Battle: Culann's Hound)       */
+/* LOCATION 6 — NAVAN FORT / EMAIN MACHA (6-HP Spectral Hound Pillar Arena)  */
 /* ========================================================================= */
 function drawNavanRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Outer lush Ulster hill forest grass
+  // Outer Ulster woodland surround
   fillTiledFloor(ctx, 'forestGrass', 0, 0, RPG_W, RPG_H);
 
-  // Textured green Ulster ringfort meadow
-  fillTiledFloor(ctx, 'grass', 46, 32, 388, 208);
+  // Ancient wooden ringfort packed-earth & ceremonial turf arena floor
+  fillTiledFloor(ctx, 'earthFloor', 48, 40, 384, 206);
+  // Subtle circular royal ringfort ground inlay
+  ctx.save();
+  ctx.strokeStyle = 'rgba(248, 204, 40, 0.22)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(240, 142, 146, 82, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(148, 114, 255, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(240, 142, 30, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 
-  // Timber palisade boundary walls with 6px bottom drop shadows
-  drawCobbleWall(ctx, 36, 18, 408, 16, 'timber', true);
-  drawCobbleWall(ctx, 36, 32, 12, 210, 'timber', false);
-  drawCobbleWall(ctx, 432, 32, 12, 210, 'timber', false);
-  drawCobbleWall(ctx, 36, 238, 408, 16, 'timber', false);
+  // Heavy Iron Age timber palisade walls enclosing the boss arena
+  drawCobbleWall(ctx, 36, 22, 408, 20, 'timber', true);
+  drawCobbleWall(ctx, 36, 40, 14, 212, 'timber', false);
+  drawCobbleWall(ctx, 430, 40, 14, 212, 'timber', false);
+  drawCobbleWall(ctx, 36, 244, 408, 18, 'timber', false);
 
-  // Inner earthen & mossy stone ring wall (separating southern Bard yard from battle ring)
-  drawCobbleWall(ctx, 46, 186, 160, 10, 'timber', true);
-  drawCobbleWall(ctx, 274, 186, 160, 10, 'timber', true);
-  if (s.navanActive && s.hound.state !== 'calm') {
-    // Glowing golden rune gate bars during boss fight
-    ctx.fillStyle = '#f8cc28';
-    ctx.fillRect(206, 188, 68, 4);
+  // Flickering ringfort wall braziers along top palisade
+  for (const tx of [96, 192, 288, 384]) {
+    drawTorchlightPool(ctx, tx, 44, 34, s.time + tx * 0.03);
+    ctx.fillStyle = '#181410';
+    ctx.fillRect(tx - 4, 32, 8, 9);
+    ctx.fillStyle = '#ff7b29';
+    ctx.fillRect(tx - 2, 31, 4, 6);
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(tx - 1, 32, 2, 3);
   }
 
-  // 4 Sturdy Carved Mossy Standing Stones inside the ring (bonk targets with 6px shadows!)
-  for (const st of s.standingStones) {
-    drawCobbleWall(ctx, st.x, st.y, st.w, st.h, 'mossy', true);
-    // Tiny Ogham gold marks
-    ctx.fillStyle = '#f8cc28';
-    ctx.fillRect(st.x + 8, st.y + 8, 6, 2);
-    ctx.fillRect(st.x + 10, st.y + 13, 5, 2);
+  // 4 Sturdy Wooden Support Pillars (bait targets for crashing the Spectral Hound!)
+  for (const pil of s.standingStones) {
+    const x = px(pil.x);
+    const y = px(pil.y);
+    const w = pil.w;
+    const h = pil.h;
+    // Soft grounded shadow
+    ctx.fillStyle = 'rgba(8, 6, 4, 0.45)';
+    ctx.fillRect(x + 2, y + h - 2, w - 2, 7);
+    // Chunky NES dark outline + sturdy carved oak trunk
+    ctx.fillStyle = '#170f08';
+    ctx.fillRect(x - 1, y - 8, w + 2, h + 8);
+    ctx.fillStyle = '#6e4522';
+    ctx.fillRect(x + 1, y - 6, w - 2, h + 4);
+    // Vertical oak bark highlights
+    ctx.fillStyle = '#915c2f';
+    ctx.fillRect(x + 4, y - 4, 5, h);
+    ctx.fillRect(x + 15, y - 4, 4, h);
+    ctx.fillStyle = '#472a12';
+    ctx.fillRect(x + 11, y - 4, 2, h);
+    ctx.fillRect(x + 21, y - 4, 3, h);
+    // Top timber cross-section cap with growth rings
+    ctx.fillStyle = '#c48f56';
+    ctx.fillRect(x + 2, y - 6, w - 4, 8);
+    ctx.fillStyle = '#87572a';
+    ctx.fillRect(x + 6, y - 4, w - 12, 4);
+    ctx.fillStyle = '#e0b47c';
+    ctx.fillRect(x + 10, y - 3, w - 20, 2);
+    // Forged iron reinforcement band with rivets
+    ctx.fillStyle = '#2d3640';
+    ctx.fillRect(x + 1, y + 10, w - 2, 5);
+    ctx.fillStyle = '#9aa8b8';
+    ctx.fillRect(x + 4, y + 11, 2, 2);
+    ctx.fillRect(x + w - 6, y + 11, 2, 2);
   }
 
-  // Telegraphed red floor flash lane before Culann's Hound charges!
+  // Telegraphed bright red Dash Charge path (0.8s warning before Hound charges!)
   if (s.hound.state === 'telegraph') {
-    const blink = Math.floor(s.time * 16) % 2 === 0;
-    if (blink) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(240, 62, 48, 0.85)';
-      ctx.lineWidth = 18;
-      ctx.beginPath();
-      ctx.moveTo(s.hound.x, s.hound.y);
-      ctx.lineTo(s.hound.telegraphTargetX, s.hound.telegraphTargetY);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffd4c2';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(s.hound.x, s.hound.y);
-      ctx.lineTo(s.hound.telegraphTargetX, s.hound.telegraphTargetY);
-      ctx.stroke();
-      ctx.restore();
-    }
+    const blink = Math.floor(s.time * 18) % 2 === 0;
+    ctx.save();
+    ctx.strokeStyle = blink ? 'rgba(255, 52, 42, 0.88)' : 'rgba(255, 52, 42, 0.42)';
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    ctx.moveTo(s.hound.x, s.hound.y);
+    ctx.lineTo(s.hound.telegraphTargetX, s.hound.telegraphTargetY);
+    ctx.stroke();
+    ctx.strokeStyle = blink ? '#fff5b8' : '#ff8c7a';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(s.hound.x, s.hound.y);
+    ctx.lineTo(s.hound.telegraphTargetX, s.hound.telegraphTargetY);
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // Draw Culann's Hound!
-  drawCulannsHound(ctx, s.hound, s.time);
-
-  // Glowing sliotar ready to bat whenever hound is dizzy!
-  if (s.hound.state === 'dizzy' && (!s.sliotar || !s.sliotar.active)) {
-    const sx = px(s.player.x + s.player.w / 2 + (s.player.facing === 'left' ? -14 : 14));
-    const sy = px(s.player.y + s.player.h - 4 + Math.sin(s.time * 10) * 2);
-    ctx.fillStyle = 'rgba(255, 232, 112, 0.45)';
-    ctx.fillRect(sx - 6, sy - 6, 12, 12);
-    ctx.fillStyle = '#fcfcfc';
-    ctx.fillRect(sx - 3, sy - 3, 6, 6);
-    ctx.fillStyle = '#f8cc28';
-    ctx.fillRect(sx - 2, sy - 2, 4, 4);
-  }
-
-  // Active batted sliotar flying straight into the dizzy hound!
-  if (s.sliotar && s.sliotar.active) {
-    const sx = px(s.sliotar.x);
-    const sy = px(s.sliotar.y);
-    ctx.fillStyle = 'rgba(255, 232, 112, 0.55)';
-    ctx.fillRect(sx - 7, sy - 7, 14, 14);
-    ctx.fillStyle = '#fcfcfc';
-    ctx.fillRect(sx - 4, sy - 4, 8, 8);
-    ctx.fillStyle = '#f8cc28';
-    ctx.fillRect(sx - 2, sy - 2, 4, 4);
+  // Draw the Spectral Hound of Culann (disappears once dissolved at 0 HP)
+  if (s.hound.state !== 'defeated') {
+    drawCulannsHound(ctx, s.hound, s.time);
   }
 }
 
@@ -680,95 +894,101 @@ function drawCulannsHound(
 ) {
   const x = px(hound.x);
   const y = px(hound.y);
-  const flash = hound.flashTimer > 0 && Math.floor(hound.flashTimer * 18) % 2 === 0;
-  const calm = hound.state === 'calm';
-  const dizzy = hound.state === 'dizzy';
-  const stride = hound.state === 'charge' ? Math.floor(time * 18) % 2 : Math.floor(time * 6) % 2;
+  const hitFlash = hound.flashTimer > 0 && Math.floor(hound.flashTimer * 20) % 2 === 0;
+  const redTelegraph = hound.state === 'telegraph' && Math.floor(time * 18) % 2 === 0;
+  const yellowStun = hound.state === 'stunned' && Math.floor(time * 14) % 2 === 0;
+  const stunned = hound.state === 'stunned';
+  const phase2 = hound.hp <= 3;
+  const stride = hound.state === 'charge' ? Math.floor(time * 22) % 2 : Math.floor(time * 7) % 2;
+
+  const tint = hitFlash
+    ? '#ffffff'
+    : redTelegraph
+    ? '#ff3b30'
+    : yellowStun
+    ? '#ffe047'
+    : null;
 
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(hound.facing, 1);
 
-  // Soft oval shadow under Culann's Hound
-  drawOvalShadow(ctx, 0, 13, 20, 5);
+  // Eerie spectral aura beneath the Hound
+  const auraColor = stunned
+    ? 'rgba(255, 224, 71, 0.32)'
+    : redTelegraph
+    ? 'rgba(255, 59, 48, 0.42)'
+    : phase2
+    ? 'rgba(218, 72, 255, 0.34)'
+    : 'rgba(110, 220, 255, 0.28)';
+  ctx.fillStyle = auraColor;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 25, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Tail (wags happily when calm!)
-  const wag = calm ? (Math.floor(time * 12) % 2 === 0 ? -4 : 3) : 0;
-  ctx.fillStyle = flash ? '#ffffff' : calm ? '#525761' : '#262430';
-  ctx.fillRect(-22, -6 + wag, 7, 4);
+  drawOvalShadow(ctx, 0, 14, 21, 5);
+
+  // Spectral tail wisps
+  const tailWave = Math.round(Math.sin(time * 11) * 3);
+  ctx.fillStyle = tint ?? (phase2 ? '#b45cff' : '#5ed4ff');
+  ctx.fillRect(-24, -7 + tailWave, 8, 4);
+  ctx.fillStyle = tint ?? '#2c234a';
+  ctx.fillRect(-20, -5 + tailWave, 5, 3);
 
   // Legs
-  ctx.fillStyle = flash ? '#ffffff' : '#181620';
-  if (calm) {
-    // Sitting calmly
-    ctx.fillRect(-12, 4, 8, 10);
-    ctx.fillRect(6, 4, 6, 10);
-  } else {
-    ctx.fillRect(-14 + stride * 3, 6, 6, 8);
-    ctx.fillRect(-4 - stride * 2, 6, 6, 8);
-    ctx.fillRect(6 + stride * 2, 6, 6, 8);
-  }
+  ctx.fillStyle = tint ?? '#191430';
+  ctx.fillRect(-15 + stride * 3, 6, 6, 9);
+  ctx.fillRect(-5 - stride * 2, 6, 6, 9);
+  ctx.fillRect(6 + stride * 2, 6, 6, 9);
 
-  // Giant shadowy wolfhound torso
-  ctx.fillStyle = flash ? '#ffffff' : '#14121c';
-  ctx.fillRect(-17, -10, 32, 18);
-  ctx.fillStyle = flash ? '#fff9cc' : calm ? '#5c6370' : '#2c2938';
-  ctx.fillRect(-15, -8, 28, 14);
-  // Shaggy ridge fur
-  ctx.fillStyle = flash ? '#ffffff' : calm ? '#7c8594' : '#403c52';
-  ctx.fillRect(-13, -10, 22, 4);
+  // Spectral Hound torso
+  ctx.fillStyle = hitFlash ? '#ffffff' : '#120e24';
+  ctx.fillRect(-18, -11, 34, 19);
+  ctx.fillStyle = tint ?? (phase2 ? '#3c1e54' : '#25264a');
+  ctx.fillRect(-16, -9, 30, 15);
+  // Glowing spectral spine mane
+  ctx.fillStyle = tint ?? (phase2 ? '#e07aff' : '#7ae8ff');
+  ctx.fillRect(-14, -11, 24, 4);
+  ctx.fillRect(-10, -5, 16, 2);
 
   // Head & pointed hound ears
-  ctx.fillStyle = flash ? '#ffffff' : '#14121c';
-  ctx.fillRect(8, -16, 16, 14);
-  ctx.fillRect(10, -21, 4, 6);
-  ctx.fillRect(16, -21, 4, 6);
-  ctx.fillStyle = flash ? '#fff9cc' : calm ? '#697180' : '#353145';
-  ctx.fillRect(10, -14, 12, 10);
-  // Snout
-  ctx.fillRect(20, -10, 6, 6);
+  ctx.fillStyle = hitFlash ? '#ffffff' : '#120e24';
+  ctx.fillRect(8, -17, 17, 15);
+  ctx.fillRect(10, -22, 4, 6);
+  ctx.fillRect(16, -22, 4, 6);
+  ctx.fillStyle = tint ?? (phase2 ? '#4d266b' : '#323663');
+  ctx.fillRect(10, -15, 13, 11);
+  // Snout & spectral fangs
+  ctx.fillRect(21, -11, 6, 6);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(23, -5, 2, 2);
 
-  // Eyes: bright crimson when fierce, swirly yellow when dizzy, friendly white-dark when calm!
-  if (calm) {
-    ctx.fillStyle = '#fcfcfc';
-    ctx.fillRect(15, -12, 3, 3);
-    ctx.fillStyle = '#12100e';
-    ctx.fillRect(16, -11, 2, 2);
-    // Happy pink tongue
-    ctx.fillStyle = '#ff8fa3';
-    ctx.fillRect(22, -4, 3, 3);
-  } else if (dizzy) {
-    ctx.fillStyle = '#f8cc28';
-    ctx.fillRect(15, -12, 3, 3);
+  // Eyes: blazing red/cyan while fierce, yellow X-eyes when stunned!
+  if (stunned) {
+    ctx.fillStyle = '#ffe047';
+    ctx.fillRect(15, -13, 4, 4);
+    ctx.fillStyle = '#141008';
+    ctx.fillRect(16, -12, 2, 2);
   } else {
-    ctx.fillStyle = '#ff3b30';
-    ctx.fillRect(15, -12, 4, 3);
-    ctx.fillStyle = '#fff5b8';
-    ctx.fillRect(16, -11, 2, 1);
+    ctx.fillStyle = redTelegraph || phase2 ? '#ff3b30' : '#7ae8ff';
+    ctx.fillRect(15, -13, 4, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(16, -12, 2, 1);
   }
 
   ctx.restore();
 
-  // Spinning yellow dizzy stars overhead!
-  if (dizzy) {
+  // Circling bright yellow dizzy stars overhead when stunned by crashing into a pillar!
+  if (stunned) {
     for (let i = 0; i < 3; i++) {
-      const ang = time * 6 + (i * Math.PI * 2) / 3;
-      const sx = px(x + Math.cos(ang) * 14);
-      const sy = px(y - 24 + Math.sin(ang) * 4);
-      ctx.fillStyle = '#f8cc28';
-      ctx.fillRect(sx - 2, sy - 2, 4, 4);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(sx - 1, sy - 1, 2, 2);
+      const ang = time * 6.8 + (i * Math.PI * 2) / 3;
+      const sx = px(x + Math.cos(ang) * 16);
+      const sy = px(y - 26 + Math.sin(ang) * 5);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(sx - 3, sy - 3, 7, 7);
+      ctx.fillStyle = i % 2 === 0 ? '#ffe047' : '#ffffff';
+      ctx.fillRect(sx - 2, sy - 2, 5, 5);
     }
-  }
-
-  // Happy floating pixel hearts when calmed!
-  if (calm) {
-    const lift = (time * 18) % 18;
-    ctx.fillStyle = '#ff6b8b';
-    ctx.fillRect(x - 6, px(y - 24 - lift), 4, 3);
-    ctx.fillRect(x - 5, px(y - 21 - lift), 2, 2);
-    ctx.fillRect(x + 6, px(y - 30 - ((lift + 9) % 18)), 4, 3);
   }
 }
 
@@ -1025,8 +1245,9 @@ function drawBossHpBar(
   hp: number,
   maxHp: number
 ) {
-  const barW = 148;
-  const barH = 22;
+  const isLarge = maxHp >= 6;
+  const barW = isLarge ? 216 : 148;
+  const barH = isLarge ? 26 : 22;
   const x = px((RPG_W - barW) / 2);
   const y = 6;
 
@@ -1045,10 +1266,11 @@ function drawBossHpBar(
   const segGap = 3;
   const totalInner = barW - 14;
   const segW = Math.floor((totalInner - segGap * (maxHp - 1)) / maxHp);
+  const segH = isLarge ? 8 : 5;
   for (let i = 0; i < maxHp; i++) {
     const sx = x + 7 + i * (segW + segGap);
     ctx.fillStyle = i < hp ? '#e83428' : '#3a1b1b';
-    ctx.fillRect(sx, y + 13, segW, 5);
+    ctx.fillRect(sx, y + 13, segW, segH);
     if (i < hp) {
       ctx.fillStyle = '#ff8c7a';
       ctx.fillRect(sx, y + 13, segW, 2);
@@ -1083,7 +1305,28 @@ function drawMinimap(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 
   // Objectives in gold
   ctx.fillStyle = '#f8cc28';
-  if (s.locationId === 'newgrange') {
+  if (s.locationId === 'druids_gate') {
+    for (const pl of s.druidsGate.plates) {
+      ctx.fillStyle = pl.pressed ? '#7dff8e' : '#f8cc28';
+      ctx.fillRect(mx + px((pl.x + 12) * sx) - 1, my + px((pl.y + 12) * sy) - 1, 3, 3);
+    }
+    ctx.fillStyle = '#ff4d4d';
+    ctx.fillRect(
+      mx + px(s.druidsGate.sentinel.x * sx) - 1,
+      my + px(s.druidsGate.sentinel.y * sy) - 1,
+      3,
+      3
+    );
+  } else if (s.locationId === 'hill_of_tara') {
+    for (const pl of s.taraGauntlet.plates) {
+      ctx.fillStyle = pl.lit ? '#7dff8e' : '#f8cc28';
+      ctx.fillRect(mx + px((pl.x + pl.w / 2) * sx) - 1, my + px((pl.y + pl.h / 2) * sy) - 1, 3, 3);
+    }
+    ctx.fillStyle = '#ff4d4d';
+    for (const sent of s.taraGauntlet.sentinels) {
+      ctx.fillRect(mx + px(sent.x * sx) - 1, my + px(sent.y * sy) - 1, 3, 3);
+    }
+  } else if (s.locationId === 'newgrange') {
     for (const m of s.mirrors) {
       ctx.fillRect(mx + px(m.x * sx), my + px(m.y * sy), 2, 2);
     }
@@ -1114,7 +1357,7 @@ function drawMinimap(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   if (s.locationId === 'causeway' && !s.ben.defeated) {
     ctx.fillStyle = '#ff3b30';
     ctx.fillRect(mx + px(s.ben.x * sx) - 1, my + px(s.ben.y * sy) - 1, 4, 4);
-  } else if (s.locationId === 'navan' && s.hound.state !== 'calm') {
+  } else if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
     ctx.fillStyle = '#ff3b30';
     ctx.fillRect(mx + px(s.hound.x * sx) - 1, my + px(s.hound.y * sy) - 1, 4, 4);
   } else if (s.locationId === 'rathcroghan' && !s.guardian.defeated) {
