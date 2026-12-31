@@ -84,7 +84,7 @@ export interface Newgrange3DWorld {
 }
 
 const EYE_HEIGHT = 1.62;
-const PLAYER_RADIUS = 0.42;
+const PLAYER_RADIUS = 0.34;
 const BEAM_Y = 1.38;
 const BASIN_X = 0.0;
 const BASIN_Z = -17.8;
@@ -346,8 +346,8 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
   scene.add(dawnKey);
 
   // Warm dawn spotlight right on the Kerbstone & Roof-Box entrance
-  const entranceWarmLight = new THREE.PointLight(0xffb454, 4.2, 11, 1.7);
-  entranceWarmLight.position.set(0, 2.55, 6.2);
+  const entranceWarmLight = new THREE.PointLight(0xffb454, 4.2, 12, 1.65);
+  entranceWarmLight.position.set(0, 2.6, 7.0);
   scene.add(entranceWarmLight);
 
   // Chamber solstice illumination light (starts dark, floods golden when puzzle is solved!)
@@ -361,7 +361,7 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
 
   // Subtle player handheld lantern fill so nearby stone textures & bump maps always read crisply
   const playerLantern = new THREE.PointLight(0xffb86c, 1.15, 6.5, 2.0);
-  playerLantern.position.set(0, 1.5, 8.6);
+  playerLantern.position.set(0, 1.5, 9.4);
   scene.add(playerLantern);
 
   // Colliders list (solid walls, kerbstones, pedestals, basins)
@@ -400,12 +400,12 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
 
   // Natural ring of standing stones & low mossy earthen boulders around the outer forecourt perimeter
   const outerRingBoulders = [
-    [-6.6, 8.4, 1.5, 1.7],
-    [-5.4, 10.6, 1.6, 1.3],
-    [-2.4, 11.4, 1.9, 1.2],
-    [2.4, 11.4, 1.8, 1.25],
-    [5.5, 10.4, 1.5, 1.4],
-    [6.7, 8.2, 1.6, 1.8],
+    [-6.6, 8.8, 1.5, 1.7],
+    [-5.4, 11.2, 1.6, 1.3],
+    [-2.4, 12.0, 1.9, 1.2],
+    [2.4, 12.0, 1.8, 1.25],
+    [5.5, 11.0, 1.5, 1.4],
+    [6.7, 8.6, 1.6, 1.8],
     [-7.8, 5.8, 1.4, 2.1],
     [7.8, 5.8, 1.4, 2.1],
   ];
@@ -418,20 +418,20 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
     scene.add(b);
   });
 
-  // Forecourt outer invisible perimeter bounds aligned to the standing stone ring
-  addCollider(-8.5, -5.8, 3.6, 11.2, false);
-  addCollider(5.8, 8.5, 3.6, 11.2, false);
-  addCollider(-6.2, 6.2, 10.2, 11.6, false);
+  // Forecourt outer perimeter bounds aligned to the standing stone ring
+  addCollider(-8.5, -5.8, 3.6, 12.0, false);
+  addCollider(5.8, 8.5, 3.6, 12.0, false);
+  addCollider(-6.2, 6.2, 10.8, 12.2, false);
 
   // =========================================================================
   // 2. CURVED WHITE QUARTZ FAÇADE, KERBSTONE K1 & ROOF-BOX OPENING
   // =========================================================================
   const facadeGroup = new THREE.Group();
-  const wingGeo = trackGeo(new THREE.BoxGeometry(3.2, 3.5, 1.25));
-  const wingCurbGeo = trackGeo(new THREE.BoxGeometry(3.15, 0.95, 0.45));
+  const wingGeo = trackGeo(new THREE.BoxGeometry(3.15, 3.5, 1.22));
+  const wingCurbGeo = trackGeo(new THREE.BoxGeometry(3.0, 0.92, 0.44));
 
-  // Left & Right curved quartz retaining walls flanking the central entrance portal
-  const facadeAngles = [-0.52, -0.34, -0.17, 0.17, 0.34, 0.52];
+  // Left & Right curved quartz retaining walls widened away from the doorway so the flanking kerbstones leave a generous walkway
+  const facadeAngles = [-0.58, -0.4, -0.22, 0.22, 0.4, 0.58];
   facadeAngles.forEach((ang, idx) => {
     const radius = 15.2;
     const fx = Math.sin(ang) * radius;
@@ -444,62 +444,62 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
 
     // Lower granite curbstone lining the foot of the white quartz façade (authentic Newgrange!)
     const kerbBase = new THREE.Mesh(wingCurbGeo, idx % 2 === 0 ? megalithMat : corbelMat);
-    kerbBase.position.set(fx + Math.sin(ang) * 0.72, 0.48, fz + Math.cos(ang) * 0.72);
+    kerbBase.position.set(fx + Math.sin(ang) * 0.72, 0.46, fz + Math.cos(ang) * 0.72);
     kerbBase.rotation.y = ang;
     facadeGroup.add(kerbBase);
   });
   scene.add(facadeGroup);
 
-  // Solid colliders for left & right quartz façade wings (leaving clear doorway X: -1.18 to +1.18)
-  addCollider(-7.5, -1.28, 3.2, 4.75, true);
-  addCollider(1.28, 7.5, 3.2, 4.75, true);
+  // Solid colliders for left & right quartz façade wings (generous 3.12m entrance opening X: -1.56 to +1.56)
+  addCollider(-7.8, -1.56, 3.2, 4.45, true);
+  addCollider(1.56, 7.8, 3.2, 4.45, true);
 
-  // Recessed Quartz Façade Brow above the entrance portal + Famous ROOF-BOX aperture
+  // Recessed Quartz Façade Brow above the widened entrance portal + Famous ROOF-BOX aperture
   const portalLeftPillar = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.68, 2.75, 1.15)),
+    trackGeo(new THREE.BoxGeometry(0.64, 2.75, 1.15)),
     megalithMat
   );
-  portalLeftPillar.position.set(-1.55, 1.38, 3.8);
+  portalLeftPillar.position.set(-1.82, 1.38, 3.8);
   portalLeftPillar.rotation.z = -0.04;
   scene.add(portalLeftPillar);
 
   const portalRightPillar = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.68, 2.75, 1.15)),
+    trackGeo(new THREE.BoxGeometry(0.64, 2.75, 1.15)),
     megalithMat
   );
-  portalRightPillar.position.set(1.55, 1.38, 3.8);
+  portalRightPillar.position.set(1.82, 1.38, 3.8);
   portalRightPillar.rotation.z = 0.04;
   scene.add(portalRightPillar);
 
   // Heavy entrance lintel stone right beneath the roof-box
   const entranceLintel = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(3.8, 0.34, 1.35)),
+    trackGeo(new THREE.BoxGeometry(4.35, 0.34, 1.35)),
     corbelMat
   );
-  entranceLintel.position.set(0, 2.1, 3.8);
+  entranceLintel.position.set(0, 2.12, 3.8);
   scene.add(entranceLintel);
 
   // Quartz brow above the roof-box
   const upperBrow = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(3.9, 1.05, 1.35)),
+    trackGeo(new THREE.BoxGeometry(4.45, 1.05, 1.35)),
     quartzMat
   );
-  upperBrow.position.set(0, 3.16, 3.8);
+  upperBrow.position.set(0, 3.18, 3.8);
   scene.add(upperBrow);
 
   // Roof-Box Side Cheeks framing the famous Winter Solstice slit opening (Y = 2.27..2.64)
   const roofBoxLeft = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.42, 0.42, 1.28)),
+    trackGeo(new THREE.BoxGeometry(1.65, 0.42, 1.28)),
     quartzMat
   );
-  roofBoxLeft.position.set(-1.2, 2.46, 3.8);
+  roofBoxLeft.position.set(-1.35, 2.48, 3.8);
   scene.add(roofBoxLeft);
 
   const roofBoxRight = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.42, 0.42, 1.28)),
+    trackGeo(new THREE.BoxGeometry(1.65, 0.42, 1.28)),
     quartzMat
   );
-  roofBoxRight.position.set(1.2, 2.46, 3.8);
+  roofBoxRight.position.set(1.35, 2.48, 3.8);
   scene.add(roofBoxRight);
 
   // Glowing golden Solstice Dawn aperture inside the Roof-Box!
@@ -509,41 +509,41 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
     })
   );
   const roofBoxSlit = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(0.96, 0.28, 0.25)),
+    trackGeo(new THREE.BoxGeometry(1.02, 0.28, 0.25)),
     roofBoxGlowMat
   );
-  roofBoxSlit.position.set(0, 2.44, 3.92);
+  roofBoxSlit.position.set(0, 2.46, 3.92);
   scene.add(roofBoxSlit);
 
-  // Iconic Entrance Kerbstone (K1) — composite carved triple-spiral megalith outside doorway
+  // Iconic Entrance Kerbstone (K1) — positioned cleanly forward at Z = 6.75 for a generous 2m+ walkway behind and around it
   const kerbGroup = new THREE.Group();
-  kerbGroup.position.set(0, 0, 5.75);
-  const k1Body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.92, 1.04, 0.52)), kerbMat);
-  k1Body.position.y = 0.52;
+  kerbGroup.position.set(0, 0, 6.75);
+  const k1Body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.84, 1.02, 0.48)), kerbMat);
+  k1Body.position.y = 0.51;
   kerbGroup.add(k1Body);
   // Sculpted weathered cap stone ridge on K1 so it reads as a chiseled boulder, not a box
   const k1Cap = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.24, 0.28, 1.88, 10)),
+    trackGeo(new THREE.CylinderGeometry(0.22, 0.26, 1.8, 10)),
     megalithMat
   );
   k1Cap.rotation.z = Math.PI / 2;
   k1Cap.scale.set(0.65, 1, 1);
-  k1Cap.position.y = 1.04;
+  k1Cap.position.y = 1.02;
   kerbGroup.add(k1Cap);
   // Ground plinth stones anchoring K1 into the earth
-  const k1Base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.12, 0.14, 0.72)), corbelMat);
+  const k1Base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.0, 0.14, 0.66)), corbelMat);
   k1Base.position.y = 0.07;
   kerbGroup.add(k1Base);
   scene.add(kerbGroup);
 
-  // Collider for Kerbstone K1 (leaves wide walkways on both left and right!)
-  addCollider(-1.02, 1.02, 5.42, 6.08, false);
+  // Collider for Kerbstone K1 (2.0m+ unobstructed walkway behind K1 and wide gaps on both flanks!)
+  addCollider(-0.96, 0.96, 6.48, 7.02, false);
 
   // =========================================================================
-  // 3. LOW, NARROW MEGALITHIC PASSAGE (Angled Orthostats + Overhead Lintels)
+  // 3. MEGALITHIC PASSAGE (Widened Corridor with Angled Orthostats + Overhead Lintels)
   // =========================================================================
   const orthostatGeo = trackGeo(new THREE.BoxGeometry(0.62, 2.55, 1.08));
-  const lintelGeo = trackGeo(new THREE.BoxGeometry(3.45, 0.44, 1.18));
+  const lintelGeo = trackGeo(new THREE.BoxGeometry(3.98, 0.44, 1.18));
 
   for (let i = 0; i < 11; i++) {
     const pz = 2.95 - i * 1.1;
@@ -551,14 +551,14 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
 
     // Left upright megalithic orthostat (angled subtly inward like real Newgrange)
     const leftOrtho = new THREE.Mesh(orthostatGeo, i % 2 === 0 ? megalithMat : corbelMat);
-    leftOrtho.position.set(-1.46 - (i % 2) * 0.05, 1.26, pz);
+    leftOrtho.position.set(-1.72 - (i % 2) * 0.05, 1.26, pz);
     leftOrtho.rotation.z = -0.065 + tiltJitter;
     leftOrtho.rotation.y = ((i % 3) - 1) * 0.04;
     scene.add(leftOrtho);
 
     // Right upright megalithic orthostat
     const rightOrtho = new THREE.Mesh(orthostatGeo, i % 2 === 1 ? megalithMat : corbelMat);
-    rightOrtho.position.set(1.46 + ((i + 1) % 2) * 0.05, 1.26, pz);
+    rightOrtho.position.set(1.72 + ((i + 1) % 2) * 0.05, 1.26, pz);
     rightOrtho.rotation.z = 0.065 - tiltJitter;
     rightOrtho.rotation.y = -((i % 3) - 1) * 0.04;
     scene.add(rightOrtho);
@@ -570,9 +570,9 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
     scene.add(lintel);
   }
 
-  // Solid passage side wall colliders (walkable width X = -1.12..+1.12 from Z = +3.6 to -8.6)
-  addCollider(-2.6, -1.15, -8.6, 3.6, true);
-  addCollider(1.15, 2.6, -8.6, 3.6, true);
+  // Solid passage side wall colliders (generous 2.80m walkable corridor X = -1.40..+1.40 from Z = +3.6 to -8.6)
+  addCollider(-2.8, -1.4, -8.6, 3.6, true);
+  addCollider(1.4, 2.8, -8.6, 3.6, true);
 
   // =========================================================================
   // 4. CRUCIFORM INNER CHAMBER (Stepped Corbelled Ceiling + 3 Stone Basins)
@@ -615,9 +615,9 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
     );
   };
 
-  // South chamber shoulders (flanking the passage entry at X = ±1.15, Z = -8.6)
-  addChamberWall(-4.6, -8.6, -1.25, -8.6, 3.1);
-  addChamberWall(1.25, -8.6, 4.6, -8.6, 3.1);
+  // South chamber shoulders aligned flush with the widened passage (inner collider opening = -1.40..+1.40)
+  addChamberWall(-4.6, -8.6, -1.76, -8.6, 3.1);
+  addChamberWall(1.76, -8.6, 4.6, -8.6, 3.1);
 
   // South-West & South-East chamber flanks
   addChamberWall(-4.6, -8.6, -4.6, -12.0, 3.1);
@@ -818,10 +818,10 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
     });
   };
 
-  addTorch(-1.12, 1.75, 2.2, -1, 3.3);
-  addTorch(1.12, 1.75, -1.4, 1, 3.3);
-  addTorch(-1.12, 1.75, -5.0, -1, 3.3);
-  addTorch(1.12, 1.75, -8.0, 1, 3.6);
+  addTorch(-1.36, 1.75, 2.2, -1, 3.3);
+  addTorch(1.36, 1.75, -1.4, 1, 3.3);
+  addTorch(-1.36, 1.75, -5.0, -1, 3.3);
+  addTorch(1.36, 1.75, -8.0, 1, 3.6);
   addTorch(-4.2, 2.05, -10.8, -1, 4.0);
   addTorch(4.2, 2.05, -10.8, 1, 4.0);
 
@@ -881,12 +881,12 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
     });
   };
 
-  // Tablet 1: Outside beside the entrance Kerbstone & white quartz portal
-  addStoneTablet('entrance_tablet', 'ENTRANCE STONE TABLET', -1.82, 4.95, 0.48);
-  addCollider(-2.22, -1.42, 4.65, 5.25, false);
+  // Tablet 1: Freestanding clearly to the left of the doorway & well in front of the side kerbstone (zero clipping!)
+  addStoneTablet('entrance_tablet', 'ENTRANCE STONE TABLET', -2.58, 5.85, 0.52);
+  addCollider(-2.94, -2.22, 5.58, 6.12, false);
 
-  // Tablet 2: Tucked cleanly along the right passage orthostat wall
-  addStoneTablet('passage_tablet', 'SOLSTICE PASSAGE TABLET', 0.96, -2.6, -Math.PI / 2 + 0.18);
+  // Tablet 2: Tucked cleanly along the widened right passage orthostat wall
+  addStoneTablet('passage_tablet', 'SOLSTICE PASSAGE TABLET', 1.24, -2.6, -Math.PI / 2 + 0.18);
 
   // =========================================================================
   // 8. FOUR ROTATABLE STONE PEDESTALS WITH POLISHED BRONZE DISCS (3 + 1 Decoy)
@@ -1272,7 +1272,7 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
   // Player state: spawns just outside the white quartz façade facing the triple-spiral Kerbstone & doorway
   const player = {
     x: 0.0,
-    z: 8.55,
+    z: 9.4,
     yaw: 0.0,
     pitch: -0.02,
     bobPhase: 0.0,
@@ -1281,7 +1281,7 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
   const resolveCollision = (rawX: number, rawZ: number) => {
     let x = rawX;
     let z = rawZ;
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 3; pass++) {
       for (const box of colliders) {
         const closestX = Math.max(box.minX, Math.min(x, box.maxX));
         const closestZ = Math.max(box.minZ, Math.min(z, box.maxZ));
@@ -1418,7 +1418,7 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
     relicRiseY = 0.85;
     relicGroup.visible = false;
     player.x = 0.0;
-    player.z = 8.55;
+    player.z = 9.4;
     player.yaw = 0.0;
     player.pitch = -0.02;
     player.bobPhase = 0;
