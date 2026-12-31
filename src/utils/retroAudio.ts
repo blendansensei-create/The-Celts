@@ -149,3 +149,46 @@ export function playRetroStart(muted: boolean) {
   tone(554.37, 554.37, 0.07, 0.07, 0.045, 'square');
   tone(659.25, 659.25, 0.15, 0.14, 0.05, 'square');
 }
+
+/** Crisp 8-bit Celtic staff / hurley swipe arc sound */
+export function playRetroSwing(muted: boolean) {
+  if (muted) return;
+  tone(580, 170, 0.09, 0, 0.055, 'triangle');
+  tone(420, 130, 0.07, 0.015, 0.04, 'square');
+}
+
+/** Punchy retro boss hit crack */
+export function playRetroBossHit(muted: boolean) {
+  if (muted) return;
+  tone(220, 90, 0.09, 0, 0.08, 'sawtooth');
+  tone(523.25, 783.99, 0.14, 0.05, 0.065, 'square');
+}
+
+/** Cartoonish 8-bit dizzy bonk when hound hits a standing stone */
+export function playRetroBonk(muted: boolean) {
+  if (muted) return;
+  tone(150, 72, 0.12, 0, 0.09, 'square');
+  tone(620, 440, 0.11, 0.08, 0.045, 'triangle');
+  tone(540, 700, 0.12, 0.16, 0.045, 'triangle');
+}
+
+/** Shimmering stone mirror pedestal rotation chime */
+export function playRetroMirrorTurn(muted: boolean) {
+  if (muted) return;
+  tone(523.25, 659.25, 0.08, 0, 0.05, 'triangle');
+  tone(783.99, 880.0, 0.1, 0.05, 0.045, 'sine');
+}
+
+/** Igniting a coastal warning beacon on Dún Aonghasa */
+export function playRetroBeacon(muted: boolean) {
+  if (muted) return;
+  tone(330, 493.88, 0.1, 0, 0.055, 'square');
+  tone(659.25, 987.77, 0.18, 0.08, 0.06, 'triangle');
+}
+
+/** Soft whoosh when pushed by a coastal wind gust */
+export function playRetroWind(muted: boolean) {
+  if (muted) return;
+  tone(260, 150, 0.14, 0, 0.04, 'triangle');
+}
+

@@ -13,6 +13,8 @@ interface StopModalProps {
   muted: boolean;
   onClose: () => void;
   onFinishStop: () => void;
+  onLaunchRpgQuest?: () => void;
+  rpgQuestLabel?: string;
 }
 
 export function StopModal({
@@ -21,6 +23,8 @@ export function StopModal({
   muted,
   onClose,
   onFinishStop,
+  onLaunchRpgQuest,
+  rpgQuestLabel,
 }: StopModalProps) {
   const [step, setStep] = useState<ModalStep>('explore');
   const [activityDone, setActivityDone] = useState(false);
@@ -161,9 +165,24 @@ export function StopModal({
             </button>
           </div>
 
-          <span className="text-xs font-bold text-[#6e542a] tabular-nums whitespace-nowrap">
-            Stop {stop.id} of 5
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {onLaunchRpgQuest && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(muted);
+                  onLaunchRpgQuest();
+                }}
+                className="px-2.5 py-1 bg-[#070f24] hover:bg-[#10244a] border-2 border-[#f8cc28] text-[#f8cc28] text-[10px] sm:text-xs font-bold uppercase tracking-[0.04em] whitespace-nowrap cursor-pointer"
+                style={{ fontFamily: '"Courier New", Consolas, monospace' }}
+              >
+                ▶ {rpgQuestLabel ?? 'RPG QUEST'}
+              </button>
+            )}
+            <span className="text-xs font-bold text-[#6e542a] tabular-nums whitespace-nowrap">
+              Stop {stop.id} of 5
+            </span>
+          </div>
         </div>
 
         {/* Body (fits neatly inside max-h-[90vh]; 3D stage has zero scrolling!) */}

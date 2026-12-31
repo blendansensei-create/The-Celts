@@ -1,0 +1,1495 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Award,
+  Heart,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  CROAGH_QUIZ_QUESTIONS,
+  LOCATION_INTERACTABLES,
+  Rect,
+  RPG_H,
+  RPG_LOCATIONS,
+  RPG_W,
+  RpgDialogue,
+  RpgLocationId,
+  getRpgLocation,
+} from './rpg/rpgData';
+import {
+  FacingDir,
+  MirrorPedestal,
+  PressurePlate,
+  RpgRenderState,
+  WindGust,
+  renderRpgFrame,
+} from './rpg/rpgRenderer';
+import {
+  createExtendedRoomSeed,
+  getExtendedPrompt,
+  handleExtendedPreSwingAction,
+  handleExtendedSwingCombat,
+  stepExtendedLocation,
+} from './rpg/rpgEngineExt';
+import { RelicPixelIcon } from './rpg/RelicArtwork';
+import {
+  playRetroBeacon,
+  playRetroBonk,
+  playRetroBossHit,
+  playRetroBump,
+  playRetroHurt,
+  playRetroMirrorTurn,
+  playRetroStageClear,
+  playRetroStart,
+  playRetroSwing,
+  playRetroTorc,
+  playRetroWind,
+} from '../utils/retroAudio';
+
+interface RpgLocationModalProps {
+  initialLocationId: RpgLocationId;
+  earnedRelics: string[];
+  muted: boolean;
+  onToggleMute: () => void;
+  onEarnRelic: (relicId: string, relicName: string) => void;
+  onClose: () => void;
+}
+
+const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
+
+const DIR_ORDER: FacingDir[] = ['up', 'right', 'down', 'left'];
+
+function overlaps(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function createRoomState(locationId: RpgLocationId): RpgRenderState {
+  const basePlayer = {
+    x: 232,
+    y: 226,
+    w: 16,
+    h: 18,
+    facing: 'up' as FacingDir,
+    moving: false,
+    invuln: 0,
+    swingTimer: 0,
+    swingAngle: -Math.PI / 2,
+  };
+
+  let walls: Rect[] = [];
+  let mirrors: MirrorPedestal[] = [];
+  let standingStones: Rect[] = [];
+  let plates: PressurePlate[] = [];
+  let gusts: WindGust[] = [];
+  const ext = createExtendedRoomSeed(locationId);
+
+  if (locationId === 'newgrange') {
+    basePlayer.x = 232;
+    basePlayer.y = 228;
+    // Cruciform passage tomb boundary walls
+    walls = [
+      { x: 0, y: 0, w: 480, h: 38 }, // North ceiling
+      { x: 0, y: 38, w: 196, h: 44 }, // North-west mass
+      { x: 284, y: 38, w: 196, h: 44 }, // North-east mass
+      { x: 0, y: 82, w: 96, h: 188 }, // West wall
+      { x: 384, y: 82, w: 96, h: 188 }, // East wall
+      { x: 96, y: 194, w: 92, h: 76 }, // South-west corridor wall
+      { x: 292, y: 194, w: 92, h: 76 }, // South-east corridor wall
+      { x: 188, y: 258, w: 104, h: 12 }, // South door rim
+      { x: 224, y: 52, w: 32, h: 24 }, // Inner solstice altar
+    ];
+    mirrors = [
+      { id: 1, x: 240, y: 170, dir: 'right', targetDir: 'left' },
+      { id: 2, x: 136, y: 170, dir: 'down', targetDir: 'up' },
+      { id: 3, x: 136, y: 106, dir: 'left', targetDir: 'right' },
+    ];
+  } else if (locationId === 'causeway') {
+    basePlayer.x = 232;
+    basePlayer.y = 224;
+    walls = [
+      { x: 0, y: 0, w: 480, h: 82 }, // Sea & northern cliff
+      { x: 0, y: 82, w: 68, h: 188 }, // West sea edge
+      { x: 412, y: 82, w: 68, h: 188 }, // East sea edge
+      { x: 68, y: 258, w: 344, h: 12 }, // South edge
+    ];
+  } else if (locationId === 'navan') {
+    basePlayer.x = 232;
+    basePlayer.y = 212;
+    standingStones = [
+      { x: 122, y: 74, w: 24, h: 24 },
+      { x: 334, y: 74, w: 24, h: 24 },
+      { x: 122, y: 134, w: 24, h: 24 },
+      { x: 334, y: 134, w: 24, h: 24 },
+    ];
+    walls = [
+      { x: 0, y: 0, w: 480, h: 32 },
+      { x: 0, y: 32, w: 46, h: 238 },
+      { x: 434, y: 32, w: 46, h: 238 },
+      { x: 46, y: 240, w: 388, h: 30 },
+      // Inner earthen ring walls with central gate (206..274)
+      { x: 46, y: 186, w: 160, h: 10 },
+      { x: 274, y: 186, w: 160, h: 10 },
+      ...standingStones,
+    ];
+  } else if (locationId === 'dun') {
+    // Location 7: Dún Aonghasa Clifftop Ringfort Maze
+    basePlayer.x = 76;
+    basePlayer.y = 172;
+    basePlayer.facing = 'right';
+    walls = [
+      { x: 0, y: 0, w: 480, h: 32 }, // North rim
+      { x: 0, y: 32, w: 42, h: 238 }, // West cliff drop
+      { x: 448, y: 32, w: 32, h: 238 }, // East fort rim
+      { x: 42, y: 228, w: 406, h: 42 }, // South cliff drop
+      // Chevaux-de-frise jagged stone maze walls (generous 38px+ lanes!)
+      { x: 136, y: 136, w: 16, h: 92 },
+      { x: 136, y: 32, w: 16, h: 64 },
+      { x: 228, y: 74, w: 16, h: 112 },
+      { x: 244, y: 120, w: 80, h: 16 },
+      { x: 344, y: 32, w: 16, h: 116 },
+      { x: 316, y: 174, w: 88, h: 16 },
+    ];
+    plates = [
+      { id: 1, x: 74, y: 52, w: 22, h: 22, beaconX: 38, beaconY: 58, lit: false },
+      { id: 2, x: 274, y: 54, w: 22, h: 22, beaconX: 284, beaconY: 22, lit: false },
+      { id: 3, x: 398, y: 194, w: 22, h: 22, beaconX: 408, beaconY: 232, lit: false },
+    ];
+    gusts = [
+      { x: 162, y: 98, w: 54, h: 26, vx: 38, vy: 0, minX: 154, maxX: 224, pushX: -88, pushY: 0 },
+      { x: 260, y: 146, w: 58, h: 24, vx: -42, vy: 0, minX: 248, maxX: 340, pushX: -90, pushY: 0 },
+      { x: 368, y: 70, w: 62, h: 28, vx: 36, vy: 0, minX: 362, maxX: 444, pushX: 0, pushY: 88 },
+    ];
+  } else {
+    basePlayer.x = ext.playerX;
+    basePlayer.y = ext.playerY;
+    walls = ext.walls;
+  }
+
+  const state: RpgRenderState = {
+    locationId,
+    time: 0,
+    player: basePlayer,
+    walls,
+    nearbyPrompt: null,
+    relicDrop: { x: 240, y: 120, spawned: false, collected: false },
+    particles: [],
+    screenShake: 0,
+    mirrors,
+    beamPath: [],
+    altarLit: false,
+    causewayActive: false,
+    ben: {
+      x: 240,
+      y: 38,
+      hp: 3,
+      maxHp: 3,
+      flashTimer: 0,
+      throwAnim: 0,
+      retreating: false,
+      retreatY: 38,
+      defeated: false,
+    },
+    boulders: [],
+    navanActive: false,
+    standingStones,
+    hound: {
+      x: 240,
+      y: 86,
+      hp: 3,
+      maxHp: 3,
+      state: 'idle',
+      stateTimer: 0.9,
+      chargeDx: 0,
+      chargeDy: 0,
+      telegraphTargetX: 240,
+      telegraphTargetY: 160,
+      flashTimer: 0,
+      facing: 1,
+    },
+    sliotar: null,
+    plates,
+    gusts,
+    collectibles: ext.collectibles,
+    hearthLit: false,
+    braziers: ext.braziers,
+    nextBrazierIndex: 0,
+    carryingFlame: false,
+    emberGusts: ext.emberGusts,
+    rathcroghanActive: false,
+    runeSwitches: ext.runeSwitches,
+    guardian: ext.guardian,
+    boars: ext.boars,
+    rollingRocks: ext.rollingRocks,
+    croaghQuizDone: false,
+    cashelActive: false,
+    champion: ext.champion,
+    spears: ext.spears,
+  };
+
+  if (locationId === 'newgrange') {
+    recomputeNewgrangeBeam(state);
+  }
+
+  return state;
+}
+
+function recomputeNewgrangeBeam(state: RpgRenderState) {
+  const m1 = state.mirrors[0];
+  const m2 = state.mirrors[1];
+  const m3 = state.mirrors[2];
+  const path: Array<{ x: number; y: number }> = [
+    { x: 240, y: 258 },
+    { x: m1.x, y: m1.y },
+  ];
+
+  const stub = (from: { x: number; y: number }, dir: FacingDir, len = 44) => ({
+    x: from.x + (dir === 'right' ? len : dir === 'left' ? -len : 0),
+    y: from.y + (dir === 'down' ? len : dir === 'up' ? -len : 0),
+  });
+
+  if (m1.dir === 'left') {
+    path.push({ x: m2.x, y: m2.y });
+    if (m2.dir === 'up') {
+      path.push({ x: m3.x, y: m3.y });
+      if (m3.dir === 'right') {
+        path.push({ x: 240, y: m3.y });
+        path.push({ x: 240, y: 66 });
+        state.altarLit = true;
+      } else {
+        path.push(stub(m3, m3.dir, 36));
+        state.altarLit = false;
+      }
+    } else {
+      path.push(stub(m2, m2.dir, 36));
+      state.altarLit = false;
+    }
+  } else {
+    path.push(stub(m1, m1.dir, 40));
+    state.altarLit = false;
+  }
+
+  state.beamPath = path;
+}
+
+export function RpgLocationModal({
+  initialLocationId,
+  earnedRelics,
+  muted,
+  onToggleMute,
+  onEarnRelic,
+  onClose,
+}: RpgLocationModalProps) {
+  const [locationId, setLocationId] = useState<RpgLocationId>(initialLocationId);
+  const [hearts, setHearts] = useState(3);
+  const [activeDialogue, setActiveDialogue] = useState<{ dialogue: RpgDialogue; page: number } | null>(null);
+  const [croaghQuizIdx, setCroaghQuizIdx] = useState<number | null>(null);
+  const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
+  const [noticeText, setNoticeText] = useState<string | null>(null);
+  const [relicCardOpen, setRelicCardOpen] = useState(false);
+  const [resetBanner, setResetBanner] = useState(false);
+  const [actionLabel, setActionLabel] = useState('SWING');
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const resetRoomTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const stateRef = useRef<RpgRenderState>(createRoomState(initialLocationId));
+  const heartsRef = useRef(3);
+  const mutedRef = useRef(muted);
+  const dialogueOpenRef = useRef(false);
+  const quizOpenRef = useRef(false);
+  const relicOpenRef = useRef(false);
+  const benThrowTimerRef = useRef(0.9);
+  const benThrowCountRef = useRef(0);
+  const benDirRef = useRef<1 | -1>(1);
+  const windSfxCooldownRef = useRef(0);
+  const boulderIdRef = useRef(1);
+  const extraTimersRef = useRef({ cashelCycleCount: 0, spearId: 1 });
+
+  // Multi-touch pointer sets for Surface Pro D-pad + keyboard
+  const upPtrs = useRef<Set<number>>(new Set());
+  const downPtrs = useRef<Set<number>>(new Set());
+  const leftPtrs = useRef<Set<number>>(new Set());
+  const rightPtrs = useRef<Set<number>>(new Set());
+  const keysRef = useRef({ up: false, down: false, left: false, right: false });
+  const [padActive, setPadActive] = useState({ up: false, down: false, left: false, right: false, a: false });
+
+  useEffect(() => {
+    mutedRef.current = muted;
+  }, [muted]);
+
+  useEffect(() => {
+    dialogueOpenRef.current = activeDialogue !== null;
+  }, [activeDialogue]);
+
+  useEffect(() => {
+    quizOpenRef.current = croaghQuizIdx !== null;
+  }, [croaghQuizIdx]);
+
+  useEffect(() => {
+    relicOpenRef.current = relicCardOpen;
+  }, [relicCardOpen]);
+
+  const showNotice = useCallback((msg: string) => {
+    setNoticeText(msg);
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setNoticeText(null), 2300);
+  }, []);
+
+  const spawnSmoke = useCallback((x: number, y: number, color: string, count: number, speed = 58) => {
+    const s = stateRef.current;
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const mag = speed * (0.4 + Math.random() * 0.7);
+      s.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * mag,
+        vy: Math.sin(ang) * mag,
+        size: i % 2 === 0 ? 4 : 3,
+        color,
+        life: 0.4 + Math.random() * 0.28,
+        maxLife: 0.68,
+      });
+    }
+  }, []);
+
+  const loadLocation = useCallback((nextId: RpgLocationId) => {
+    stateRef.current = createRoomState(nextId);
+    heartsRef.current = 3;
+    benThrowTimerRef.current = 0.85;
+    benThrowCountRef.current = 0;
+    benDirRef.current = 1;
+    extraTimersRef.current = { cashelCycleCount: 0, spearId: 1 };
+    setLocationId(nextId);
+    setHearts(3);
+    setActiveDialogue(null);
+    setCroaghQuizIdx(null);
+    setQuizFeedback(null);
+    setNoticeText(null);
+    setRelicCardOpen(false);
+    setResetBanner(false);
+  }, []);
+
+  const damagePlayer = useCallback(
+    (bypassInvuln = false) => {
+      const s = stateRef.current;
+      if (!bypassInvuln && s.player.invuln > 0) return;
+      heartsRef.current -= 1;
+      s.player.invuln = 1.5;
+      s.screenShake = 0.24;
+      playRetroHurt(mutedRef.current);
+      spawnSmoke(s.player.x + s.player.w / 2, s.player.y + s.player.h / 2, '#ff8888', 9, 65);
+      setHearts(Math.max(0, heartsRef.current));
+
+      if (heartsRef.current <= 0) {
+        setCroaghQuizIdx(null);
+        setResetBanner(true);
+        if (resetRoomTimerRef.current !== null) {
+          window.clearTimeout(resetRoomTimerRef.current);
+        }
+        resetRoomTimerRef.current = window.setTimeout(() => {
+          loadLocation(stateRef.current.locationId);
+        }, 720);
+      }
+    },
+    [loadLocation, spawnSmoke]
+  );
+
+  const handleCroaghQuizAnswer = useCallback(
+    (optionIndex: number) => {
+      if (croaghQuizIdx === null) return;
+      const q = CROAGH_QUIZ_QUESTIONS[croaghQuizIdx];
+      if (!q) return;
+
+      if (optionIndex === q.correctIndex) {
+        setQuizFeedback(null);
+        if (croaghQuizIdx < CROAGH_QUIZ_QUESTIONS.length - 1) {
+          playRetroTorc(mutedRef.current);
+          setCroaghQuizIdx(croaghQuizIdx + 1);
+        } else {
+          // Answered all 3 correctly! Spawn Lughnasadh Spear Relic
+          setCroaghQuizIdx(null);
+          const s = stateRef.current;
+          s.croaghQuizDone = true;
+          if (!s.relicDrop.spawned) {
+            s.relicDrop = { x: 240, y: 74, spawned: true, collected: false };
+            playRetroStageClear(mutedRef.current);
+            spawnSmoke(240, 74, '#ffe066', 22, 90);
+          }
+        }
+      } else {
+        setQuizFeedback('WRONG ANSWER! -1 HEART — REMEMBER THE TRAIL TABLETS!');
+        damagePlayer(true);
+      }
+    },
+    [croaghQuizIdx, damagePlayer, spawnSmoke]
+  );
+
+  const handleActionPress = useCallback(() => {
+    // 1. If a Relic Card or Summit Quiz is open, pressing A doesn't interfere with buttons
+    if (relicOpenRef.current || quizOpenRef.current) return;
+
+    // 2. If NES dialogue is open, pressing A advances page or closes dialogue
+    if (dialogueOpenRef.current) {
+      playRetroBump(mutedRef.current);
+      setActiveDialogue((cur) => {
+        if (!cur) return null;
+        if (cur.page < cur.dialogue.lines.length - 1) {
+          return { ...cur, page: cur.page + 1 };
+        }
+        return null;
+      });
+      return;
+    }
+
+    const s = stateRef.current;
+    const p = s.player;
+    const pcx = p.x + p.w / 2;
+    const pcy = p.y + p.h / 2;
+
+    // 3. Check nearby NPCs or carved stone tablets first
+    for (const item of LOCATION_INTERACTABLES[s.locationId]) {
+      const dist = Math.hypot(pcx - (item.x + item.w / 2), pcy - (item.y + item.h / 2));
+      if (dist <= 36) {
+        playRetroStart(mutedRef.current);
+        if (item.id === 'cp_hermit' && !s.croaghQuizDone) {
+          setQuizFeedback(null);
+          setCroaghQuizIdx(0);
+          return;
+        }
+        setActiveDialogue({ dialogue: item.dialogue, page: 0 });
+        return;
+      }
+    }
+
+    // 4. Location 4: Rotate nearby stone mirror pedestal!
+    if (s.locationId === 'newgrange' && !s.altarLit) {
+      for (const m of s.mirrors) {
+        if (Math.hypot(pcx - m.x, pcy - m.y) <= 34) {
+          const idx = DIR_ORDER.indexOf(m.dir);
+          m.dir = DIR_ORDER[(idx + 1) % DIR_ORDER.length];
+          playRetroMirrorTurn(mutedRef.current);
+          spawnSmoke(m.x, m.y, '#ffe87c', 6, 48);
+          recomputeNewgrangeBeam(s);
+          if (s.altarLit && !s.relicDrop.spawned) {
+            s.relicDrop = { x: 240, y: 102, spawned: true, collected: false };
+            playRetroStageClear(mutedRef.current);
+            spawnSmoke(240, 66, '#fff5b8', 18, 90);
+          }
+          return;
+        }
+      }
+    }
+
+    // 4b. Pre-swing puzzle actions for Locations 1-3 & 8-10 (hearth, Ogham stones, Lia Fáil, Catstone, Braziers, Altar)
+    const extHooks = {
+      muted: mutedRef.current,
+      spawnSmoke,
+      damagePlayer: () => damagePlayer(false),
+      showNotice,
+      openCroaghQuiz: () => {
+        setQuizFeedback(null);
+        setCroaghQuizIdx(0);
+      },
+    };
+    if (handleExtendedPreSwingAction(s, pcx, pcy, extHooks)) {
+      return;
+    }
+
+    // 5. Action Combat: Swing Celtic staff / hurley with crisp 8-bit swipe arc!
+    const angleByFacing: Record<FacingDir, number> = {
+      up: -Math.PI / 2,
+      down: Math.PI / 2,
+      left: Math.PI,
+      right: 0,
+    };
+    p.swingTimer = 0.22;
+    p.swingAngle = angleByFacing[p.facing];
+    playRetroSwing(mutedRef.current);
+
+    // Location 5: Bat back nearby glowing golden boulders toward Benandonner!
+    if (s.locationId === 'causeway' && s.causewayActive && !s.ben.defeated) {
+      let batted = false;
+      for (const b of s.boulders) {
+        if (!b.active || !b.golden || b.reflected) continue;
+        const readyToBat = b.landed || b.t >= 0.72;
+        const dist = Math.hypot(pcx - b.x, pcy - b.y);
+        if (readyToBat && dist <= 52) {
+          b.reflected = true;
+          b.landed = false;
+          const dx = s.ben.x - b.x;
+          const dy = s.ben.y - b.y;
+          const len = Math.max(1, Math.hypot(dx, dy));
+          b.vx = (dx / len) * 265;
+          b.vy = (dy / len) * 265;
+          batted = true;
+          playRetroTorc(mutedRef.current);
+          spawnSmoke(b.x, b.y, '#fff5b8', 9, 70);
+          break;
+        }
+      }
+      if (batted) return;
+    }
+
+    // Location 6: Bat glowing sliotar at dizzy Culann's Hound!
+    if (s.locationId === 'navan' && s.navanActive && s.hound.state === 'dizzy') {
+      if (!s.sliotar || !s.sliotar.active) {
+        const dx = s.hound.x - pcx;
+        const dy = s.hound.y - pcy;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        s.sliotar = {
+          x: pcx + (dx / len) * 14,
+          y: pcy + (dy / len) * 14,
+          vx: (dx / len) * 280,
+          vy: (dy / len) * 280,
+          active: true,
+        };
+        playRetroTorc(mutedRef.current);
+        spawnSmoke(pcx, pcy, '#ffe87c', 8, 65);
+        return;
+      }
+    }
+
+    // Locations 9, 10, 12 combat swing hits (Otherworld Guardian, Wild Boars, Royal Champion's thrown spears)
+    handleExtendedSwingCombat(s, pcx, pcy, extHooks);
+  }, [damagePlayer, showNotice, spawnSmoke]);
+
+  // Keyboard bindings (Arrows/WASD + Space/Enter/Z for A)
+  useEffect(() => {
+    const onDown = (e: KeyboardEvent) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', ' '].includes(e.key)) {
+        e.preventDefault();
+      }
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keysRef.current.up = true;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keysRef.current.down = true;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keysRef.current.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keysRef.current.right = true;
+      if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ' || e.code === 'KeyE') && !e.repeat) {
+        handleActionPress();
+      }
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') keysRef.current.up = false;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') keysRef.current.down = false;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keysRef.current.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keysRef.current.right = false;
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+    };
+  }, [handleActionPress]);
+
+  // Main 60fps Top-Down RPG & Boss Combat Loop (always cancels requestAnimationFrame!)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let lastNow = performance.now();
+    let lastLabelSync = 0;
+
+    const movePlayerWithWalls = (dx: number, dy: number) => {
+      const s = stateRef.current;
+      const p = s.player;
+      const solidObstacles: Rect[] = [
+        ...s.walls,
+        ...s.mirrors.map((m) => ({ x: m.x - 10, y: m.y - 10, w: 20, h: 20 })),
+      ];
+      if (s.locationId === 'navan' && s.navanActive && s.hound.state !== 'calm') {
+        solidObstacles.push({ x: 206, y: 186, w: 68, h: 10 });
+      }
+      if (s.locationId === 'rathcroghan' && s.rathcroghanActive && !s.guardian.defeated) {
+        solidObstacles.push({ x: 200, y: 184, w: 80, h: 10 });
+      }
+      if (s.locationId === 'cashel' && s.cashelActive && s.champion.state !== 'bow') {
+        solidObstacles.push({ x: 198, y: 184, w: 84, h: 10 });
+      }
+
+      p.x += dx;
+      for (const w of solidObstacles) {
+        if (overlaps(p.x, p.y, p.w, p.h, w.x, w.y, w.w, w.h)) {
+          if (dx > 0) p.x = w.x - p.w;
+          else if (dx < 0) p.x = w.x + w.w;
+        }
+      }
+      p.y += dy;
+      for (const w of solidObstacles) {
+        if (overlaps(p.x, p.y, p.w, p.h, w.x, w.y, w.w, w.h)) {
+          if (dy > 0) p.y = w.y - p.h;
+          else if (dy < 0) p.y = w.y + w.h;
+        }
+      }
+    };
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      lastNow = now;
+      const s = stateRef.current;
+      const p = s.player;
+      s.time += dt;
+
+      if (s.screenShake > 0) s.screenShake = Math.max(0, s.screenShake - dt);
+      if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+      if (p.swingTimer > 0) p.swingTimer = Math.max(0, p.swingTimer - dt);
+      if (windSfxCooldownRef.current > 0) windSfxCooldownRef.current = Math.max(0, windSfxCooldownRef.current - dt);
+
+      const paused =
+        dialogueOpenRef.current || quizOpenRef.current || relicOpenRef.current || heartsRef.current <= 0;
+
+      if (!paused) {
+        // 1. Top-down 4-way movement (D-pad + Keyboard)
+        const moveU = keysRef.current.up || upPtrs.current.size > 0;
+        const moveD = keysRef.current.down || downPtrs.current.size > 0;
+        const moveL = keysRef.current.left || leftPtrs.current.size > 0;
+        const moveR = keysRef.current.right || rightPtrs.current.size > 0;
+
+        let vx = 0;
+        let vy = 0;
+        if (moveL && !moveR) vx = -1;
+        else if (moveR && !moveL) vx = 1;
+        if (moveU && !moveD) vy = -1;
+        else if (moveD && !moveU) vy = 1;
+
+        if (vx !== 0 || vy !== 0) {
+          const mag = Math.hypot(vx, vy);
+          const speed = 104;
+          p.moving = true;
+          if (Math.abs(vx) >= Math.abs(vy)) {
+            p.facing = vx < 0 ? 'left' : 'right';
+          } else {
+            p.facing = vy < 0 ? 'up' : 'down';
+          }
+          movePlayerWithWalls((vx / mag) * speed * dt, (vy / mag) * speed * dt);
+        } else {
+          p.moving = false;
+        }
+
+        const pcx = p.x + p.w / 2;
+        const pcy = p.y + p.h / 2;
+
+        // 2. Location 5 — Giant's Causeway: Benandonner Boulder Barrage
+        if (s.locationId === 'causeway') {
+          if (!s.causewayActive && !s.ben.defeated && p.y < 186) {
+            s.causewayActive = true;
+            playRetroStart(mutedRef.current);
+          }
+          if (s.ben.flashTimer > 0) s.ben.flashTimer = Math.max(0, s.ben.flashTimer - dt);
+          if (s.ben.throwAnim > 0) s.ben.throwAnim = Math.max(0, s.ben.throwAnim - dt);
+
+          if (s.ben.retreating) {
+            s.ben.retreatY -= 42 * dt;
+            if (Math.random() < 0.35) {
+              spawnSmoke(s.ben.x + (Math.random() - 0.5) * 28, s.ben.retreatY, '#ffffff', 2, 36);
+            }
+            if (s.ben.retreatY < -36) {
+              s.ben.retreating = false;
+              s.ben.defeated = true;
+            }
+          } else if (s.causewayActive && !s.ben.defeated) {
+            // Pace Benandonner across the northern basalt cliff
+            s.ben.x += benDirRef.current * 52 * dt;
+            if (s.ben.x < 118) {
+              s.ben.x = 118;
+              benDirRef.current = 1;
+            } else if (s.ben.x > 362) {
+              s.ben.x = 362;
+              benDirRef.current = -1;
+            }
+
+            benThrowTimerRef.current -= dt;
+            if (benThrowTimerRef.current <= 0) {
+              benThrowCountRef.current += 1;
+              const isGolden = benThrowCountRef.current % 2 === 0;
+              benThrowTimerRef.current = isGolden ? 1.85 : 1.35;
+              s.ben.throwAnim = 0.32;
+
+              // Aim golden boulders slightly in front of player so batting feels heroic!
+              const tx = isGolden
+                ? Math.max(106, Math.min(374, pcx + (Math.random() - 0.5) * 56))
+                : Math.max(92, Math.min(388, pcx + (Math.random() - 0.5) * 90));
+              const ty = isGolden
+                ? Math.max(118, Math.min(226, pcy - 14 + (Math.random() - 0.5) * 28))
+                : Math.max(106, Math.min(238, pcy + (Math.random() - 0.5) * 44));
+
+              s.boulders.push({
+                id: boulderIdRef.current++,
+                x: s.ben.x,
+                y: s.ben.y + 8,
+                startX: s.ben.x,
+                startY: s.ben.y + 8,
+                targetX: tx,
+                targetY: ty,
+                t: 0,
+                duration: isGolden ? 1.05 : 0.92,
+                golden: isGolden,
+                landed: false,
+                stayTimer: 3.1,
+                reflected: false,
+                vx: 0,
+                vy: 0,
+                active: true,
+              });
+            }
+          }
+
+          // Step all boulders
+          for (let i = s.boulders.length - 1; i >= 0; i--) {
+            const b = s.boulders[i];
+            if (!b.active) {
+              s.boulders.splice(i, 1);
+              continue;
+            }
+            if (b.reflected) {
+              b.x += b.vx * dt;
+              b.y += b.vy * dt;
+              if (Math.hypot(b.x - s.ben.x, b.y - s.ben.y) <= 28 && !s.ben.retreating && !s.ben.defeated) {
+                b.active = false;
+                s.ben.hp -= 1;
+                s.ben.flashTimer = 0.65;
+                s.screenShake = 0.22;
+                playRetroBossHit(mutedRef.current);
+                spawnSmoke(s.ben.x, s.ben.y, '#ffffff', 14, 78);
+                if (s.ben.hp <= 0) {
+                  s.ben.retreating = true;
+                  s.ben.retreatY = s.ben.y;
+                  s.boulders = [];
+                  playRetroStageClear(mutedRef.current);
+                  spawnSmoke(s.ben.x, s.ben.y, '#fff5b8', 22, 95);
+                  s.relicDrop = { x: 240, y: 144, spawned: true, collected: false };
+                  break;
+                }
+              } else if (b.y < -20 || b.x < -20 || b.x > RPG_W + 20) {
+                b.active = false;
+              }
+            } else if (!b.landed) {
+              b.t += dt / b.duration;
+              b.x = b.startX + (b.targetX - b.startX) * Math.min(1, b.t);
+              b.y = b.startY + (b.targetY - b.startY) * Math.min(1, b.t);
+              if (b.t >= 1) {
+                b.landed = true;
+                playRetroBump(mutedRef.current);
+                if (!b.golden) {
+                  if (Math.hypot(pcx - b.x, pcy - b.y) <= 17) {
+                    damagePlayer();
+                  }
+                  spawnSmoke(b.x, b.y, '#a3acb5', 7, 45);
+                  b.active = false;
+                } else {
+                  spawnSmoke(b.x, b.y, '#ffe87c', 6, 42);
+                }
+              }
+            } else {
+              // Landed golden boulder waits patiently to be batted back!
+              b.stayTimer -= dt;
+              if (b.stayTimer <= 0) {
+                spawnSmoke(b.x, b.y, '#f8cc28', 5, 36);
+                b.active = false;
+              }
+            }
+          }
+        }
+
+        // 3. Location 6 — Navan Fort / Emain Macha: Culann's Hound
+        if (s.locationId === 'navan') {
+          const h = s.hound;
+          if (h.flashTimer > 0) h.flashTimer = Math.max(0, h.flashTimer - dt);
+
+          if (!s.navanActive && h.state !== 'calm' && p.y < 170) {
+            s.navanActive = true;
+            h.state = 'stalk';
+            h.stateTimer = 0.85;
+            playRetroStart(mutedRef.current);
+          }
+
+          if (s.navanActive && h.state !== 'calm') {
+            h.stateTimer -= dt;
+            if (h.state === 'stalk') {
+              const dx = pcx - h.x;
+              const dy = pcy - h.y;
+              const len = Math.max(1, Math.hypot(dx, dy));
+              h.facing = dx >= 0 ? 1 : -1;
+              h.x += (dx / len) * 34 * dt;
+              h.y += (dy / len) * 34 * dt;
+              h.y = Math.max(48, Math.min(168, h.y));
+              h.x = Math.max(66, Math.min(414, h.x));
+
+              if (h.stateTimer <= 0) {
+                h.state = 'telegraph';
+                h.stateTimer = 0.8;
+                const cdx = pcx - h.x;
+                const cdy = pcy - h.y;
+                const clen = Math.max(1, Math.hypot(cdx, cdy));
+                h.chargeDx = cdx / clen;
+                h.chargeDy = cdy / clen;
+                h.facing = h.chargeDx >= 0 ? 1 : -1;
+                h.telegraphTargetX = Math.max(54, Math.min(426, h.x + h.chargeDx * 220));
+                h.telegraphTargetY = Math.max(42, Math.min(176, h.y + h.chargeDy * 220));
+                playRetroBump(mutedRef.current);
+              }
+            } else if (h.state === 'telegraph') {
+              if (h.stateTimer <= 0) {
+                h.state = 'charge';
+                h.stateTimer = 1.3;
+              }
+            } else if (h.state === 'charge') {
+              h.x += h.chargeDx * 215 * dt;
+              h.y += h.chargeDy * 215 * dt;
+
+              // Check hit on player
+              if (Math.hypot(pcx - h.x, pcy - h.y) <= 22) {
+                damagePlayer();
+              }
+
+              // Check bonk into any standing stone or earthen ring border -> DIZZY!
+              let bonked = false;
+              for (const st of s.standingStones) {
+                if (overlaps(h.x - 14, h.y - 10, 28, 20, st.x, st.y, st.w, st.h)) {
+                  bonked = true;
+                  break;
+                }
+              }
+              if (h.x < 62 || h.x > 418 || h.y < 46 || h.y > 172) {
+                h.x = Math.max(64, Math.min(416, h.x));
+                h.y = Math.max(48, Math.min(170, h.y));
+                bonked = true;
+              }
+
+              if (bonked) {
+                h.x -= h.chargeDx * 8;
+                h.y -= h.chargeDy * 8;
+                h.state = 'dizzy';
+                h.stateTimer = 4.6;
+                s.screenShake = 0.2;
+                playRetroBonk(mutedRef.current);
+                spawnSmoke(h.x, h.y - 8, '#f8cc28', 10, 62);
+              } else if (h.stateTimer <= 0) {
+                h.state = 'stalk';
+                h.stateTimer = 0.8;
+              }
+            } else if (h.state === 'dizzy') {
+              if (h.stateTimer <= 0) {
+                h.state = 'stalk';
+                h.stateTimer = 0.9;
+              }
+            }
+          }
+
+          // Update batted sliotar projectile!
+          if (s.sliotar && s.sliotar.active) {
+            s.sliotar.x += s.sliotar.vx * dt;
+            s.sliotar.y += s.sliotar.vy * dt;
+            if (Math.hypot(s.sliotar.x - h.x, s.sliotar.y - h.y) <= 24) {
+              s.sliotar.active = false;
+              h.hp -= 1;
+              h.flashTimer = 0.65;
+              s.screenShake = 0.2;
+              playRetroBossHit(mutedRef.current);
+              spawnSmoke(h.x, h.y, '#ffffff', 14, 76);
+              if (h.hp <= 0) {
+                h.state = 'calm';
+                playRetroStageClear(mutedRef.current);
+                spawnSmoke(h.x, h.y, '#fff5b8', 20, 88);
+                s.relicDrop = { x: 240, y: 118, spawned: true, collected: false };
+              } else {
+                h.state = 'stalk';
+                h.stateTimer = 0.95;
+              }
+            } else if (
+              s.sliotar.x < 0 ||
+              s.sliotar.x > RPG_W ||
+              s.sliotar.y < 0 ||
+              s.sliotar.y > RPG_H
+            ) {
+              s.sliotar.active = false;
+            }
+          }
+        }
+
+        // 4. Location 7 — Dún Aonghasa: Wind Gusts & 3 Beacon Pressure Plates
+        if (s.locationId === 'dun') {
+          for (const g of s.gusts) {
+            g.x += g.vx * dt;
+            if (g.x < g.minX) {
+              g.x = g.minX;
+              g.vx = Math.abs(g.vx);
+            } else if (g.x + g.w > g.maxX) {
+              g.x = g.maxX - g.w;
+              g.vx = -Math.abs(g.vx);
+            }
+            if (overlaps(p.x, p.y, p.w, p.h, g.x, g.y, g.w, g.h)) {
+              movePlayerWithWalls(g.pushX * dt, g.pushY * dt);
+              if (windSfxCooldownRef.current <= 0) {
+                playRetroWind(mutedRef.current);
+                windSfxCooldownRef.current = 0.45;
+              }
+            }
+          }
+
+          let allLit = true;
+          for (const pl of s.plates) {
+            if (!pl.lit && overlaps(p.x, p.y, p.w, p.h, pl.x, pl.y, pl.w, pl.h)) {
+              pl.lit = true;
+              playRetroBeacon(mutedRef.current);
+              spawnSmoke(pl.beaconX, pl.beaconY - 6, '#f8cc28', 12, 60);
+            }
+            if (!pl.lit) allLit = false;
+          }
+
+          if (allLit && !s.relicDrop.spawned) {
+            s.relicDrop = { x: 240, y: 158, spawned: true, collected: false };
+            playRetroStageClear(mutedRef.current);
+            spawnSmoke(240, 158, '#7dff8e', 20, 88);
+          }
+        }
+
+        // 4b. Locations 1-3 & 8-12 simulation update
+        if (
+          s.locationId !== 'newgrange' &&
+          s.locationId !== 'causeway' &&
+          s.locationId !== 'navan' &&
+          s.locationId !== 'dun'
+        ) {
+          stepExtendedLocation(
+            s,
+            dt,
+            pcx,
+            pcy,
+            {
+              muted: mutedRef.current,
+              spawnSmoke,
+              damagePlayer: () => damagePlayer(false),
+              showNotice,
+              openCroaghQuiz: () => {
+                setQuizFeedback(null);
+                setCroaghQuizIdx(0);
+              },
+            },
+            extraTimersRef.current
+          );
+        }
+
+        // 5. Relic pickup check!
+        if (s.relicDrop.spawned && !s.relicDrop.collected) {
+          if (Math.hypot(pcx - s.relicDrop.x, pcy - s.relicDrop.y) <= 22) {
+            s.relicDrop.collected = true;
+            const meta = getRpgLocation(s.locationId);
+            playRetroTorc(mutedRef.current);
+            onEarnRelic(meta.relicId, meta.relicName);
+            setRelicCardOpen(true);
+          }
+        }
+
+        // 6. Compute contextual "A" prompt
+        let prompt: { x: number; y: number; text: string } | null = null;
+        let nextBtnLabel = s.locationId === 'causeway' || s.locationId === 'navan' ? 'SWING' : 'ACTION';
+
+        for (const item of LOCATION_INTERACTABLES[s.locationId]) {
+          if (Math.hypot(pcx - (item.x + item.w / 2), pcy - (item.y + item.h / 2)) <= 36) {
+            prompt = { x: item.x + item.w / 2, y: item.y, text: `A: ${item.label}` };
+            nextBtnLabel = item.label;
+            break;
+          }
+        }
+
+        if (!prompt && s.locationId === 'newgrange' && !s.altarLit) {
+          for (const m of s.mirrors) {
+            if (Math.hypot(pcx - m.x, pcy - m.y) <= 34) {
+              prompt = { x: m.x, y: m.y - 10, text: 'A: TURN' };
+              nextBtnLabel = 'TURN';
+              break;
+            }
+          }
+        }
+
+        if (!prompt && s.locationId === 'causeway' && s.causewayActive && !s.ben.defeated) {
+          for (const b of s.boulders) {
+            if (b.active && b.golden && !b.reflected && (b.landed || b.t >= 0.72)) {
+              if (Math.hypot(pcx - b.x, pcy - b.y) <= 52) {
+                prompt = { x: b.x, y: b.y - 10, text: 'A: BAT!' };
+                nextBtnLabel = 'BAT!';
+                break;
+              }
+            }
+          }
+        }
+
+        if (!prompt && s.locationId === 'navan' && s.navanActive && s.hound.state === 'dizzy') {
+          prompt = { x: pcx, y: p.y - 4, text: 'A: BAT SLIOTAR!' };
+          nextBtnLabel = 'BAT!';
+        }
+
+        if (
+          !prompt &&
+          s.locationId !== 'newgrange' &&
+          s.locationId !== 'causeway' &&
+          s.locationId !== 'navan' &&
+          s.locationId !== 'dun'
+        ) {
+          const extPrompt = getExtendedPrompt(s, pcx, pcy);
+          prompt = extPrompt.prompt;
+          nextBtnLabel = extPrompt.label;
+        }
+
+        if (!prompt && s.relicDrop.spawned && !s.relicDrop.collected) {
+          prompt = { x: s.relicDrop.x, y: s.relicDrop.y - 8, text: 'PICK UP RELIC!' };
+        }
+
+        s.nearbyPrompt = prompt;
+        if (now - lastLabelSync > 120) {
+          lastLabelSync = now;
+          setActionLabel(nextBtnLabel);
+        }
+      }
+
+      // Update pixel smoke particles
+      for (let i = s.particles.length - 1; i >= 0; i--) {
+        const pt = s.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) s.particles.splice(i, 1);
+      }
+
+      renderRpgFrame(ctx, s);
+      rafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    rafRef.current = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      if (resetRoomTimerRef.current !== null) {
+        window.clearTimeout(resetRoomTimerRef.current);
+        resetRoomTimerRef.current = null;
+      }
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+    };
+  }, [damagePlayer, loadLocation, onEarnRelic, showNotice, spawnSmoke]);
+
+  const bindDpad = (
+    setRef: React.MutableRefObject<Set<number>>,
+    dir: 'up' | 'down' | 'left' | 'right'
+  ) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      setRef.current.add(e.pointerId);
+      setPadActive((prev) => ({ ...prev, [dir]: true }));
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      setRef.current.delete(e.pointerId);
+      if (setRef.current.size === 0) setPadActive((prev) => ({ ...prev, [dir]: false }));
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
+      setRef.current.delete(e.pointerId);
+      if (setRef.current.size === 0) setPadActive((prev) => ({ ...prev, [dir]: false }));
+    },
+    onLostPointerCapture: (e: React.PointerEvent<HTMLButtonElement>) => {
+      setRef.current.delete(e.pointerId);
+      if (setRef.current.size === 0) setPadActive((prev) => ({ ...prev, [dir]: false }));
+    },
+  });
+
+  const locMeta = getRpgLocation(locationId);
+  const locIdx = RPG_LOCATIONS.findIndex((l) => l.id === locationId);
+  const nextLoc = RPG_LOCATIONS[(locIdx + 1) % RPG_LOCATIONS.length];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040814]/88 p-2 sm:p-4 overflow-hidden"
+      style={{ fontFamily: nesFont }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rpg-modal-title"
+    >
+      <div
+        className="relative w-full max-w-[920px] max-h-[90vh] flex flex-col bg-[#070f24] text-[#fcfcfc] overflow-hidden select-none"
+        style={{
+          border: '3px solid #fcfcfc',
+          outline: '2px solid #f8cc28',
+          outlineOffset: '-7px',
+          boxShadow: '8px 8px 0 #000000',
+        }}
+      >
+        {/* Top Retro NES HUD Bar (3 Hearts, Title, Location Switcher 4–7, Audio, Close) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#000000] border-b-2 border-[#fcfcfc] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* 3-Heart HUD */}
+            <div className="flex items-center gap-1 shrink-0" aria-label={`${hearts} of 3 hearts`}>
+              {[0, 1, 2].map((i) => (
+                <Heart
+                  key={i}
+                  className={`w-4 h-4 sm:w-5 sm:h-5 ${
+                    i < hearts ? 'text-[#f0473a] fill-[#f0473a]' : 'text-[#444] fill-transparent'
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="text-[#5c6470] hidden sm:inline" aria-hidden="true">
+              |
+            </span>
+            <h2
+              id="rpg-modal-title"
+              className="text-xs sm:text-sm font-bold uppercase tracking-[0.06em] text-[#f8cc28] truncate"
+            >
+              {locMeta.title}
+            </h2>
+          </div>
+
+          {/* Quick Location Tabs 1–12 + Utilities */}
+          <div className="flex items-center gap-1 flex-wrap justify-end">
+            <div className="flex items-center gap-0.5 flex-wrap">
+              {RPG_LOCATIONS.map((loc) => {
+                const hasRelic = earnedRelics.includes(loc.relicId);
+                const active = loc.id === locationId;
+                return (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => {
+                      playRetroBump(muted);
+                      loadLocation(loc.id);
+                    }}
+                    title={`${loc.title} — ${loc.relicName}`}
+                    className={`h-7 min-w-[26px] px-1 border-2 text-[10px] font-bold uppercase cursor-pointer ${
+                      active
+                        ? 'bg-[#007c2c] border-[#f8cc28] text-white'
+                        : hasRelic
+                        ? 'bg-[#1f3328] border-[#7dff8e] text-[#7dff8e]'
+                        : 'bg-[#141c2e] border-[#707c94] text-[#cfd8e8] hover:border-white'
+                    }`}
+                  >
+                    {loc.locationNumber}
+                    {hasRelic ? '★' : ''}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                playRetroBump(muted);
+                loadLocation(locationId);
+              }}
+              aria-label="Restart room"
+              title="Restart room"
+              className="w-7 h-7 bg-[#182238] hover:bg-[#243454] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute game sound' : 'Mute game sound'}
+              className="w-7 h-7 bg-[#182238] hover:bg-[#243454] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
+            >
+              {muted ? <VolumeX className="w-3.5 h-3.5 text-[#ff8888]" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close RPG quest"
+              className="w-7 h-7 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Crisp Objective Strip */}
+        <div className="px-3 py-1 bg-[#101c36] border-b border-[#3a4f78] text-center text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] text-[#b8dcff] shrink-0">
+          {locMeta.objectiveHint}
+        </div>
+
+        {/* 16:9 Pixelated Top-Down RPG Canvas Viewport */}
+        <div className="relative flex-1 min-h-0 w-full flex items-center justify-center bg-[#080d1a] overflow-hidden">
+          <canvas
+            ref={canvasRef}
+            width={RPG_W}
+            height={RPG_H}
+            style={{ imageRendering: 'pixelated' }}
+            className="block w-full h-full max-h-[calc(90vh-92px)] aspect-[16/9] object-contain"
+          />
+
+          {/* Surface Pro Touch-First D-Pad (Bottom-Left) */}
+          {!relicCardOpen && croaghQuizIdx === null && (
+            <div
+              className="absolute left-3 bottom-3 sm:left-4 sm:bottom-4 z-20 grid grid-cols-3 grid-rows-3 gap-1 w-[138px] h-[138px] sm:w-[154px] sm:h-[154px]"
+              style={{ touchAction: 'none' }}
+            >
+              <div />
+              <button
+                type="button"
+                aria-label="Move Up"
+                style={{ touchAction: 'none' }}
+                {...bindDpad(upPtrs, 'up')}
+                className={`border-2 flex items-center justify-center ${
+                  padActive.up ? 'bg-[#f8cc28] border-white text-black' : 'bg-[#000000]/62 border-[#fcfcfc]/80 text-white'
+                }`}
+              >
+                <ArrowUp className="w-6 h-6" strokeWidth={3} />
+              </button>
+              <div />
+
+              <button
+                type="button"
+                aria-label="Move Left"
+                style={{ touchAction: 'none' }}
+                {...bindDpad(leftPtrs, 'left')}
+                className={`border-2 flex items-center justify-center ${
+                  padActive.left ? 'bg-[#f8cc28] border-white text-black' : 'bg-[#000000]/62 border-[#fcfcfc]/80 text-white'
+                }`}
+              >
+                <ArrowLeft className="w-6 h-6" strokeWidth={3} />
+              </button>
+              <div className="bg-[#000000]/40 border border-[#fcfcfc]/30" aria-hidden="true" />
+              <button
+                type="button"
+                aria-label="Move Right"
+                style={{ touchAction: 'none' }}
+                {...bindDpad(rightPtrs, 'right')}
+                className={`border-2 flex items-center justify-center ${
+                  padActive.right ? 'bg-[#f8cc28] border-white text-black' : 'bg-[#000000]/62 border-[#fcfcfc]/80 text-white'
+                }`}
+              >
+                <ArrowRight className="w-6 h-6" strokeWidth={3} />
+              </button>
+
+              <div />
+              <button
+                type="button"
+                aria-label="Move Down"
+                style={{ touchAction: 'none' }}
+                {...bindDpad(downPtrs, 'down')}
+                className={`border-2 flex items-center justify-center ${
+                  padActive.down ? 'bg-[#f8cc28] border-white text-black' : 'bg-[#000000]/62 border-[#fcfcfc]/80 text-white'
+                }`}
+              >
+                <ArrowDown className="w-6 h-6" strokeWidth={3} />
+              </button>
+              <div />
+            </div>
+          )}
+
+          {/* Surface Pro Chunky "A" Action / Staff-Hurley Swing Button (Bottom-Right) */}
+          {!relicCardOpen && croaghQuizIdx === null && (
+            <div
+              className="absolute right-3 bottom-3 sm:right-5 sm:bottom-5 z-20"
+              style={{ touchAction: 'none' }}
+            >
+              <button
+                type="button"
+                aria-label="Action and Staff Swing (A)"
+                style={{ touchAction: 'none' }}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  setPadActive((prev) => ({ ...prev, a: true }));
+                  handleActionPress();
+                }}
+                onPointerUp={(e) => {
+                  e.preventDefault();
+                  setPadActive((prev) => ({ ...prev, a: false }));
+                }}
+                onPointerCancel={() => setPadActive((prev) => ({ ...prev, a: false }))}
+                onPointerLeave={() => setPadActive((prev) => ({ ...prev, a: false }))}
+                className={`w-[78px] h-[78px] sm:w-[88px] sm:h-[88px] border-3 flex flex-col items-center justify-center shadow-lg transition-transform cursor-pointer ${
+                  padActive.a
+                    ? 'bg-[#f8cc28] border-white text-black scale-95'
+                    : 'bg-[#007c2c]/82 border-[#f8cc28] text-white'
+                }`}
+              >
+                <span className="text-2xl sm:text-3xl font-bold leading-none">A</span>
+                <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.04em] mt-0.5">
+                  {activeDialogue ? 'NEXT' : actionLabel}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* Short non-blocking combat / puzzle clue toast */}
+          {noticeText && !activeDialogue && croaghQuizIdx === null && !relicCardOpen && (
+            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[90%] bg-[#000000]/92 border-2 border-[#f8cc28] px-3 py-1.5 text-center">
+              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.04em] text-[#ffe87c]">
+                {noticeText}
+              </p>
+            </div>
+          )}
+
+          {/* Room Reset Flash Notice if all 3 hearts are lost */}
+          {resetBanner && (
+            <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-black/55">
+              <div
+                className="bg-[#000000] px-6 py-4 text-center"
+                style={{ border: '2px solid #fcfcfc', outline: '2px solid #f8cc28', outlineOffset: '-6px' }}
+              >
+                <p className="text-sm sm:text-base font-bold uppercase text-[#f8cc28]">
+                  OUT OF HEARTS — TRY AGAIN!
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Location 11: Croagh Patrick Summit Hermit 3-Question NES Trial */}
+          {croaghQuizIdx !== null && CROAGH_QUIZ_QUESTIONS[croaghQuizIdx] && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/75 p-3">
+              <div
+                className="w-full max-w-[540px] bg-[#000000] px-4 py-4 sm:px-5 sm:py-5 text-left"
+                style={{
+                  border: '2px solid #fcfcfc',
+                  outline: '2px solid #f8cc28',
+                  outlineOffset: '-6px',
+                  boxShadow: '6px 6px 0 rgba(0,0,0,0.9)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#f8cc28]">
+                    SUMMIT HERMIT TRIAL ({croaghQuizIdx + 1}/3)
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCroaghQuizIdx(null);
+                      setQuizFeedback(null);
+                    }}
+                    className="px-2 py-0.5 border border-[#707c94] text-[10px] font-bold uppercase text-[#cfd8e8] hover:border-white cursor-pointer"
+                  >
+                    BACK TO TRAIL
+                  </button>
+                </div>
+
+                <p className="mt-2 text-xs sm:text-sm font-bold uppercase leading-relaxed text-[#fcfcfc]">
+                  {CROAGH_QUIZ_QUESTIONS[croaghQuizIdx].question}
+                </p>
+
+                {quizFeedback && (
+                  <p className="mt-2 px-2.5 py-1 bg-[#4a1814] border border-[#f0473a] text-[11px] font-bold uppercase text-[#ffd0cc]">
+                    {quizFeedback}
+                  </p>
+                )}
+
+                <div className="mt-3 flex flex-col gap-2">
+                  {CROAGH_QUIZ_QUESTIONS[croaghQuizIdx].options.map((opt, idx) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => handleCroaghQuizAnswer(idx)}
+                      className="min-h-[44px] px-3.5 py-2 bg-[#14223d] hover:bg-[#007c2c] border-2 border-[#fcfcfc] text-left text-xs sm:text-sm font-bold uppercase text-[#fcfcfc] cursor-pointer"
+                    >
+                      ▶ {idx + 1}. {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Classic NES Double-Bordered NPC / Stone Tablet Dialogue Overlay */}
+          {activeDialogue && (
+            <div className="absolute inset-x-3 sm:inset-x-8 bottom-3 sm:bottom-5 z-30 flex justify-center">
+              <div
+                onClick={handleActionPress}
+                className="w-full max-w-[600px] bg-[#000000] px-4 py-3 sm:px-5 sm:py-4 text-left cursor-pointer"
+                style={{
+                  border: '2px solid #fcfcfc',
+                  outline: '2px solid #fcfcfc',
+                  outlineOffset: '-6px',
+                  boxShadow: '6px 6px 0 rgba(0,0,0,0.85)',
+                }}
+              >
+                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#f8cc28]">
+                  {activeDialogue.dialogue.speaker} ({activeDialogue.page + 1}/{activeDialogue.dialogue.lines.length})
+                </p>
+                <p className="mt-1.5 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
+                  {activeDialogue.dialogue.lines[activeDialogue.page]}
+                </p>
+                <div className="mt-2 flex justify-end">
+                  <span className="text-[11px] font-bold uppercase text-[#7dff8e]">
+                    {activeDialogue.page < activeDialogue.dialogue.lines.length - 1 ? 'PRESS A / TAP ▶' : 'CLOSE ▶'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Glowing RPG Relic Card Celebration Modal */}
+          {relicCardOpen && (
+            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/76 p-3">
+              <div
+                className="w-full max-w-[440px] bg-[#070d24] px-5 py-5 text-center animate-pop-in"
+                style={{
+                  border: `3px solid ${locMeta.relicAccent}`,
+                  outline: '2px solid #fcfcfc',
+                  outlineOffset: '-7px',
+                  boxShadow: `0 0 28px ${locMeta.relicAccent}66, 8px 8px 0 #000000`,
+                }}
+              >
+                <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#7dff8e]">
+                  <Award className="w-4 h-4" />
+                  <span>RPG RELIC UNLOCKED!</span>
+                </div>
+
+                <div
+                  className="mx-auto mt-3 w-20 h-20 bg-[#000000] border-2 flex items-center justify-center"
+                  style={{ borderColor: locMeta.relicAccent, boxShadow: `0 0 18px ${locMeta.relicAccent}70` }}
+                >
+                  <RelicPixelIcon locationId={locMeta.id} className="w-16 h-16" />
+                </div>
+
+                <h3
+                  className="mt-3 text-lg sm:text-xl font-bold uppercase tracking-[0.06em]"
+                  style={{ color: locMeta.relicAccent }}
+                >
+                  {locMeta.relicName}
+                </h3>
+
+                <p className="mt-2 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
+                  {locMeta.relicLore}
+                </p>
+
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playRetroStart(muted);
+                      loadLocation(nextLoc.id);
+                    }}
+                    className="min-h-[46px] px-5 bg-[#007c2c] hover:bg-[#009c38] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] cursor-pointer"
+                  >
+                    ▶ NEXT: {nextLoc.shortTitle}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-[46px] px-5 bg-[#1b2438] hover:bg-[#2a3854] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] cursor-pointer"
+                  >
+                    OVERWORLD MAP
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

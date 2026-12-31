@@ -823,6 +823,64 @@ export function drawGoalRouletteBox(
   ctx.fillRect(x - 12, y + s - 2, 6, GROUND_Y - (y + s - 2));
   ctx.fillRect(x + s + 6, y + s - 2, 6, GROUND_Y - (y + s - 2));
 
+  // Grand Celtic Banner / Flagpole standing proudly at the finish line!
+  const poleX = x + s + 22;
+  const poleTop = 44;
+  // Carved stone flagpole plinth on the ground
+  ctx.fillStyle = '#1f1c18';
+  ctx.fillRect(poleX - 7, GROUND_Y - 12, 18, 12);
+  ctx.fillStyle = '#7d776a';
+  ctx.fillRect(poleX - 5, GROUND_Y - 10, 14, 10);
+  ctx.fillStyle = '#b4ad9c';
+  ctx.fillRect(poleX - 4, GROUND_Y - 9, 5, 7);
+  // Tall wooden & bronze pole shaft
+  ctx.fillStyle = '#2b1b0e';
+  ctx.fillRect(poleX, poleTop, 4, GROUND_Y - 12 - poleTop);
+  ctx.fillStyle = '#c98f22';
+  ctx.fillRect(poleX + 1, poleTop, 2, GROUND_Y - 12 - poleTop);
+  // Golden sunburst finial orb atop the flagpole
+  ctx.fillStyle = '#472a09';
+  ctx.fillRect(poleX - 3, poleTop - 7, 10, 8);
+  ctx.fillStyle = '#ffd44f';
+  ctx.fillRect(poleX - 2, poleTop - 6, 8, 6);
+  ctx.fillStyle = '#fff9d6';
+  ctx.fillRect(poleX - 1, poleTop - 5, 3, 2);
+
+  // Waving emerald-and-gold Celtic Banner fluttering from the flagpole
+  const bannerDrop = locked ? 0 : 0;
+  const wave1 = Math.round(Math.sin(time * 7) * 2);
+  const wave2 = Math.round(Math.sin(time * 7 - 1.2) * 2.5);
+  const byBase = poleTop + 4 + bannerDrop;
+  // Banner segment 1 (near pole)
+  ctx.fillStyle = '#113a1e';
+  ctx.fillRect(poleX + 4, byBase - 1, 14, 24);
+  ctx.fillStyle = '#008c32';
+  ctx.fillRect(poleX + 4, byBase + 1, 14, 20);
+  ctx.fillStyle = '#f8cc28';
+  ctx.fillRect(poleX + 4, byBase + 1, 14, 2);
+  ctx.fillRect(poleX + 4, byBase + 19, 14, 2);
+  // Banner segment 2 (middle wave)
+  ctx.fillStyle = '#113a1e';
+  ctx.fillRect(poleX + 18, byBase - 1 + wave1, 14, 24);
+  ctx.fillStyle = '#00a83e';
+  ctx.fillRect(poleX + 18, byBase + 1 + wave1, 14, 20);
+  ctx.fillStyle = '#f8cc28';
+  ctx.fillRect(poleX + 18, byBase + 1 + wave1, 14, 2);
+  ctx.fillRect(poleX + 18, byBase + 19 + wave1, 14, 2);
+  // Banner segment 3 (fluttering swallowtail tip)
+  ctx.fillStyle = '#113a1e';
+  ctx.fillRect(poleX + 32, byBase + 1 + wave2, 10, 20);
+  ctx.fillStyle = '#008c32';
+  ctx.fillRect(poleX + 32, byBase + 3 + wave2, 8, 16);
+  ctx.fillStyle = '#f8cc28';
+  ctx.fillRect(poleX + 32, byBase + 3 + wave2, 8, 2);
+  ctx.fillRect(poleX + 32, byBase + 17 + wave2, 8, 2);
+  // Golden Celtic knot diamond emblem on the banner
+  ctx.fillStyle = '#fff5b8';
+  ctx.fillRect(poleX + 15, byBase + 8 + Math.round(wave1 * 0.5), 6, 6);
+  ctx.fillStyle = '#007c2c';
+  ctx.fillRect(poleX + 17, byBase + 10 + Math.round(wave1 * 0.5), 2, 2);
+
   // Soft pulsing golden aura so pupils immediately spot the finale target
   const glowPad = locked ? 8 : px(3 + Math.sin(time * 7) * 2.5);
   ctx.fillStyle = locked ? 'rgba(255, 224, 102, 0.52)' : 'rgba(255, 224, 102, 0.28)';

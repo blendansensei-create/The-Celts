@@ -54,6 +54,7 @@ export interface SavedProgress {
   soundMuted: boolean;
   earnedBadges?: string[];
   scotlandCompleted?: boolean;
+  earnedRelics?: string[];
 }
 
 export type ModalStep = 'explore' | 'activity' | 'quiz';

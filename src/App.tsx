@@ -10,6 +10,8 @@ import {
   Play,
   Award,
   Gamepad2,
+  Shield,
+  Swords,
 } from 'lucide-react';
 import { MAP_IMAGE_SRC, STOPS, getStopById } from './data/stopsData';
 import { BONUS_SITES, BonusId, getBonusById } from './data/bonusData';
@@ -27,6 +29,8 @@ import { BonusModal } from './components/BonusModal';
 import { VictoryModal } from './components/VictoryModal';
 import { CelticDashModal } from './components/CelticDashModal';
 import { ScotlandVoyageModal } from './components/ScotlandVoyageModal';
+import { RpgLocationModal } from './components/RpgLocationModal';
+import { RPG_LOCATIONS, RpgLocationId, TOTAL_RPG_RELICS } from './components/rpg/rpgData';
 import { CurrachMapSprite, VoyagerBadgeIcon } from './components/ScotlandPixelArt';
 import { TeacherOfflineModal } from './components/TeacherOfflineModal';
 import {
@@ -39,12 +43,31 @@ import {
 
 const STORAGE_KEY = 'ancient_eire_p4_progress_v1';
 
+const STOP_TO_RPG: Record<StopId, { id: RpgLocationId; label: string }> = {
+  1: { id: 'roundhouse', label: '1. HEARTH RPG' },
+  2: { id: 'druids_gate', label: '2. OGHAM RPG' },
+  3: { id: 'hill_of_tara', label: '3. TARA RPG' },
+  4: { id: 'newgrange', label: '4. LIGHT PUZZLE' },
+  5: { id: 'causeway', label: '5. BOSS BATTLE' },
+};
+
+const BONUS_TO_RPG: Record<BonusId, { id: RpgLocationId; label: string }> = {
+  navan_fort: { id: 'navan', label: '6. HOUND BOSS' },
+  dun_aonghasa: { id: 'dun', label: '7. CLIFF MAZE' },
+  hill_uisneach: { id: 'uisneach', label: '8. FIRE PUZZLE' },
+  rathcroghan: { id: 'rathcroghan', label: '9. CAVE BOSS' },
+  grianan_aileach: { id: 'grianan', label: '10. FORT BOARS' },
+  croagh_patrick: { id: 'croagh', label: '11. PEAK CLIMB' },
+  rock_cashel: { id: 'cashel', label: '12. KING BOSS' },
+};
+
 const DEFAULT_PROGRESS: SavedProgress = {
   currentStopId: 1,
   completedStops: [],
   travelerStopId: 1,
   soundMuted: false,
   earnedBadges: [],
+  earnedRelics: [],
   scotlandCompleted: false,
 };
 
@@ -58,6 +81,9 @@ function loadProgress(): SavedProgress {
       : [];
     const validBadges = Array.isArray(parsed.earnedBadges)
       ? parsed.earnedBadges.filter((id) => typeof id === 'string')
+      : [];
+    const validRelics = Array.isArray(parsed.earnedRelics)
+      ? parsed.earnedRelics.filter((id) => typeof id === 'string')
       : [];
     const cur =
       parsed.currentStopId && parsed.currentStopId >= 1 && parsed.currentStopId <= 5
@@ -73,6 +99,7 @@ function loadProgress(): SavedProgress {
       travelerStopId: trav,
       soundMuted: Boolean(parsed.soundMuted),
       earnedBadges: validBadges,
+      earnedRelics: validRelics,
       scotlandCompleted: Boolean(parsed.scotlandCompleted),
     };
   } catch {
@@ -84,6 +111,7 @@ export default function App() {
   const [progress, setProgress] = useState<SavedProgress>(() => loadProgress());
   const [activeModalStopId, setActiveModalStopId] = useState<StopId | null>(null);
   const [activeBonusId, setActiveBonusId] = useState<BonusId | null>(null);
+  const [activeRpgLocation, setActiveRpgLocation] = useState<RpgLocationId | null>(null);
   const [showTitle, setShowTitle] = useState(true);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showVictory, setShowVictory] = useState(false);
@@ -232,6 +260,7 @@ export default function App() {
     setDustPos(null);
     setActiveModalStopId(null);
     setActiveBonusId(null);
+    setActiveRpgLocation(null);
     setShowVictory(false);
     setShowCelticDash(false);
     setShowScotland(false);
@@ -247,6 +276,7 @@ export default function App() {
       travelerStopId: 1,
       soundMuted: progress.soundMuted,
       earnedBadges: [],
+      earnedRelics: [],
       scotlandCompleted: false,
     };
     setProgress(reset);
@@ -262,14 +292,29 @@ export default function App() {
     showToast(`${getBonusById(bonusId).badgeTitle} Explorer Badge earned!`);
   };
 
+  const handleEarnRelic = (relicId: string, relicName: string) => {
+    setProgress((p) => {
+      const existing = p.earnedRelics ?? [];
+      if (existing.includes(relicId)) return p;
+      return { ...p, earnedRelics: [...existing, relicId] };
+    });
+    showToast(`${relicName} RPG Relic unlocked!`);
+  };
+
   const currentFocusStop = getStopById(progress.currentStopId);
   const completedCount = progress.completedStops.length;
   const earnedBadges = progress.earnedBadges ?? [];
-  const scotlandUnlocked = progress.completedStops.includes(5);
+  const earnedRelics = progress.earnedRelics ?? [];
+  const allRelicsFound = earnedRelics.length >= TOTAL_RPG_RELICS;
+  const scotlandUnlocked = progress.completedStops.includes(5) || allRelicsFound;
   const scotlandCompleted = Boolean(progress.scotlandCompleted);
   const allComplete = completedCount === 5;
   const hasSavedProgress =
-    completedCount > 0 || earnedBadges.length > 0 || progress.currentStopId > 1 || scotlandCompleted;
+    completedCount > 0 ||
+    earnedBadges.length > 0 ||
+    earnedRelics.length > 0 ||
+    progress.currentStopId > 1 ||
+    scotlandCompleted;
   const activeModalStop = activeModalStopId ? getStopById(activeModalStopId) : null;
   const activeBonusSite = activeBonusId ? getBonusById(activeBonusId) : null;
 
@@ -280,7 +325,7 @@ export default function App() {
       {/* ================================================================= */}
       <div className="relative flex items-center justify-center min-h-0 flex-1 lg:flex-none w-full lg:w-auto h-full max-h-full">
         <div
-          className="relative aspect-[3/4] h-full max-h-[calc(100vh-116px)] lg:max-h-[calc(100vh-28px)] max-w-full rounded-xl overflow-hidden shadow-[0_18px_46px_rgba(6,18,22,0.65)] ring-2 ring-[#b59150]/70 bg-[#e6d5b2]"
+          className="relative aspect-[3/4] h-full max-h-[calc(100vh-176px)] lg:max-h-[calc(100vh-28px)] max-w-full rounded-xl overflow-hidden shadow-[0_18px_46px_rgba(6,18,22,0.65)] ring-2 ring-[#b59150]/70 bg-[#e6d5b2]"
           aria-label="Interactive map of Ancient Éire"
         >
           {/* Background Illustrated Map (zero new paths or labels drawn on top!) */}
@@ -475,6 +520,36 @@ export default function App() {
             </div>
           </div>
 
+          {/* Retro NES 12/12 Relics Celebration Banner on the overworld map */}
+          {allRelicsFound && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="absolute top-2.5 inset-x-2.5 z-30 flex items-center justify-between gap-2 bg-[#000000]/94 px-3 py-2 animate-pop-in"
+              style={{
+                border: '2px solid #fcfcfc',
+                outline: '2px solid #f8cc28',
+                outlineOffset: '-5px',
+                boxShadow: '4px 4px 0 rgba(0,0,0,0.85)',
+                fontFamily: '"Courier New", Consolas, monospace',
+              }}
+            >
+              <p className="text-[10px] sm:text-[11px] font-bold uppercase leading-snug tracking-[0.04em] text-[#f8cc28]">
+                ALL 12 RELICS FOUND! THE SEA VOYAGE TO SCOTLAND IS READY TO UNLOCK!
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(progress.soundMuted);
+                  setShowScotland(true);
+                }}
+                className="shrink-0 px-2.5 py-1 bg-[#007c2c] hover:bg-[#009c38] border-2 border-[#fcfcfc] text-[#fcfcfc] text-[10px] font-bold uppercase cursor-pointer"
+              >
+                SAIL ▶
+              </button>
+            </div>
+          )}
+
           {/* Non-blocking friendly toast notification inside bottom edge of map frame */}
           {toastText && (
             <div
@@ -491,24 +566,29 @@ export default function App() {
       {/* ================================================================= */}
       {/* RIGHT / BOTTOM ZONE: SUPER MARIO BROS. 3 STYLE JOURNEY HUD PANEL  */}
       {/* ================================================================= */}
-      <aside className="w-full lg:w-[320px] xl:w-[350px] shrink-0 rounded-2xl bg-[#f5ebd5] border-3 border-[#967032] shadow-[0_14px_34px_rgba(6,18,22,0.48)] p-3 lg:p-5 flex flex-col gap-2.5 lg:gap-4">
+      <aside className="w-full lg:w-[320px] xl:w-[350px] shrink-0 rounded-2xl bg-[#f5ebd5] border-3 border-[#967032] shadow-[0_14px_34px_rgba(6,18,22,0.48)] p-2.5 lg:p-4 flex flex-col gap-2 lg:gap-3">
         {/* Title & Star Counter (Single clean row on mobile/tablet, stacked on desktop) */}
-        <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:gap-1 border-b border-[#d5c095] pb-2 lg:pb-3">
+        <div className="flex items-center justify-between gap-2 lg:flex-col lg:items-start lg:gap-1 border-b border-[#d5c095] pb-2 lg:pb-2.5">
           <div className="flex items-center gap-2 min-w-0">
             <Compass className="w-5 h-5 text-[#2d6a3e] shrink-0" />
             <h1 className="font-display text-lg sm:text-xl lg:text-2xl font-bold text-[#2c2015] leading-tight truncate">
               The Celtic Journey
             </h1>
           </div>
-          <div className="flex items-center gap-2 whitespace-nowrap shrink-0 flex-wrap justify-end lg:justify-start">
-            <div className="flex items-center gap-1.5 text-sm font-bold text-[#5c431b] tabular-nums">
-              <CelticStar filled={completedCount > 0} className="w-5 h-5" />
-              <span>{completedCount} / 5 Stars</span>
+          <div className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 flex-wrap justify-end lg:justify-start">
+            <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-[#5c431b] tabular-nums">
+              <CelticStar filled={completedCount > 0} className="w-4 h-4 sm:w-5 sm:h-5" />
+              <span>{completedCount}/5 Stars</span>
             </div>
-            <span aria-hidden="true" className="text-[#b89b6a] hidden sm:inline">·</span>
+            <span aria-hidden="true" className="text-[#b89b6a]">·</span>
             <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-[#875810] tabular-nums">
-              <Award className="w-4 h-4 text-[#b57c24]" strokeWidth={2.5} />
-              <span>{earnedBadges.length} / 7 Badges</span>
+              <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#b57c24]" strokeWidth={2.5} />
+              <span>{earnedBadges.length}/7 Badges</span>
+            </div>
+            <span aria-hidden="true" className="text-[#b89b6a]">·</span>
+            <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-[#1d4b63] tabular-nums">
+              <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#256484]" strokeWidth={2.5} />
+              <span>{earnedRelics.length}/{TOTAL_RPG_RELICS} Relics</span>
             </div>
             {scotlandCompleted && (
               <>
@@ -568,7 +648,7 @@ export default function App() {
         </div>
 
         {/* Separate Super Mario Bros. 3–Style 5-Stop Level Strip */}
-        <div className="flex lg:flex-col items-center lg:items-stretch justify-between gap-1.5 lg:gap-2">
+        <div className="flex lg:flex-col items-center lg:items-stretch justify-between gap-1.5">
           {STOPS.map((stop, idx) => {
             const completed = progress.completedStops.includes(stop.id);
             const unlocked = isStopUnlocked(stop.id);
@@ -579,7 +659,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleStopTap(stop.id)}
-                  className={`btn-chunky flex-1 lg:flex-none flex items-center justify-center lg:justify-start gap-2.5 min-h-[46px] lg:min-h-[50px] px-2 lg:px-3 rounded-xl border-2 text-left transition-colors cursor-pointer ${
+                  className={`btn-chunky flex-1 lg:flex-none flex items-center justify-center lg:justify-start gap-2.5 min-h-[42px] lg:min-h-[44px] px-2 lg:px-3 rounded-xl border-2 text-left transition-colors cursor-pointer ${
                     completed
                       ? 'bg-[#d8ebd6] border-[#2d6a3e] text-[#1a4726] shadow-[0_3px_0_#1e4d2c]'
                       : isActive
@@ -592,7 +672,7 @@ export default function App() {
                 >
                   {/* Numbered medallion */}
                   <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold tabular-nums shrink-0 ${
+                    className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold tabular-nums shrink-0 ${
                       completed
                         ? 'bg-[#2d6a3e] text-white'
                         : isActive
@@ -600,7 +680,7 @@ export default function App() {
                         : 'bg-[#cbb68c] text-[#3d2f1c]'
                     }`}
                   >
-                    {completed ? <Check className="w-4 h-4" strokeWidth={3} /> : stop.id}
+                    {completed ? <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={3} /> : stop.id}
                   </span>
                   <span className="hidden lg:inline text-sm font-bold truncate flex-1">
                     {stop.shortTitle}
@@ -626,6 +706,55 @@ export default function App() {
           })}
         </div>
 
+        {/* Retro RPG & Boss Combat Quests — All 12 Locations (direct touch-friendly launch) */}
+        <div className="pt-1 border-t border-[#d5c095]">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span
+              className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.06em] text-[#2c2015]"
+              style={{ fontFamily: '"Courier New", Consolas, monospace' }}
+            >
+              <Swords className="w-3.5 h-3.5 text-[#9c3b2c]" />
+              <span>RPG Quests · Loc 1–12</span>
+            </span>
+            <span
+              className="text-[10px] font-bold text-[#6e542a] tabular-nums"
+              style={{ fontFamily: '"Courier New", Consolas, monospace' }}
+            >
+              {earnedRelics.length}/{TOTAL_RPG_RELICS} RELICS
+            </span>
+          </div>
+          <div className="grid grid-cols-6 lg:grid-cols-4 gap-1">
+            {RPG_LOCATIONS.map((loc) => {
+              const relicOwned = earnedRelics.includes(loc.relicId);
+              return (
+                <button
+                  key={loc.id}
+                  type="button"
+                  onClick={() => {
+                    if (isWalking) return;
+                    playTap(progress.soundMuted);
+                    setActiveRpgLocation(loc.id);
+                  }}
+                  title={`${loc.title} — ${loc.subtitle} (${loc.relicName})`}
+                  className={`min-h-[30px] lg:min-h-[32px] px-1 py-0.5 border-2 flex items-center justify-between gap-0.5 text-left transition-colors cursor-pointer ${
+                    relicOwned
+                      ? 'bg-[#113122] border-[#4cb852] text-[#b4f2b8] hover:bg-[#17422e]'
+                      : 'bg-[#121a28] border-[#c98f22] text-[#ffe899] hover:bg-[#1c283d]'
+                  }`}
+                  style={{ fontFamily: '"Courier New", Consolas, monospace' }}
+                >
+                  <span className="text-[9px] lg:text-[10px] font-bold leading-none truncate">
+                    {loc.locationNumber}.{loc.compactLabel}
+                  </span>
+                  <span className="text-[9px] font-bold shrink-0">
+                    {relicOwned ? '★' : loc.hasBoss ? '⚔' : ''}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Compact tablet/mobile launch button once Celtic Dash is unlocked */}
         {allComplete && (
           <button
@@ -634,7 +763,7 @@ export default function App() {
               playTap(progress.soundMuted);
               setShowCelticDash(true);
             }}
-            className="lg:hidden btn-chunky w-full min-h-[46px] px-4 py-2 rounded-xl bg-[#d4961a] border-2 border-[#734a08] text-[#1f1609] text-sm font-bold shadow-[0_3px_0_#734a08] flex items-center justify-center gap-2 cursor-pointer"
+            className="lg:hidden btn-chunky w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#d4961a] border-2 border-[#734a08] text-[#1f1609] text-sm font-bold shadow-[0_3px_0_#734a08] flex items-center justify-center gap-2 cursor-pointer"
           >
             <Gamepad2 className="w-4 h-4" />
             <span>Play Celtic Dash!</span>
@@ -762,6 +891,12 @@ export default function App() {
           muted={progress.soundMuted}
           onClose={() => setActiveModalStopId(null)}
           onFinishStop={() => handleFinishStop(activeModalStop.id)}
+          rpgQuestLabel={STOP_TO_RPG[activeModalStop.id].label}
+          onLaunchRpgQuest={() => {
+            const target = STOP_TO_RPG[activeModalStop.id].id;
+            setActiveModalStopId(null);
+            setActiveRpgLocation(target);
+          }}
         />
       )}
 
@@ -772,6 +907,29 @@ export default function App() {
           muted={progress.soundMuted}
           onClose={() => setActiveBonusId(null)}
           onEarnBadge={() => handleEarnBadge(activeBonusSite.id)}
+          rpgQuestLabel={BONUS_TO_RPG[activeBonusSite.id].label}
+          onLaunchRpgQuest={() => {
+            const target = BONUS_TO_RPG[activeBonusSite.id].id;
+            setActiveBonusId(null);
+            setActiveRpgLocation(target);
+          }}
+        />
+      )}
+
+      {activeRpgLocation && (
+        <RpgLocationModal
+          initialLocationId={activeRpgLocation}
+          earnedRelics={earnedRelics}
+          muted={progress.soundMuted}
+          onToggleMute={() =>
+            setProgress((p) => {
+              const nextMuted = !p.soundMuted;
+              if (!nextMuted) playTap(false);
+              return { ...p, soundMuted: nextMuted };
+            })
+          }
+          onEarnRelic={handleEarnRelic}
+          onClose={() => setActiveRpgLocation(null)}
         />
       )}
 
@@ -791,6 +949,8 @@ export default function App() {
         <CelticDashModal
           muted={progress.soundMuted}
           explorerBadgesCount={earnedBadges.length}
+          earnedRelicsCount={earnedRelics.length}
+          voyagerBadgeEarned={scotlandCompleted}
           onToggleMute={() =>
             setProgress((p) => {
               const nextMuted = !p.soundMuted;
@@ -856,6 +1016,10 @@ export default function App() {
           onEarnVoyagerBadge={() => {
             setProgress((p) => ({ ...p, scotlandCompleted: true }));
             showToast('Voyager of Dál Riata bonus badge earned!');
+          }}
+          onLaunchCelticDash={() => {
+            setShowScotland(false);
+            setShowCelticDash(true);
           }}
           onClose={() => setShowScotland(false)}
         />

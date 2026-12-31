@@ -13,6 +13,8 @@ interface BonusModalProps {
   muted: boolean;
   onClose: () => void;
   onEarnBadge: () => void;
+  onLaunchRpgQuest?: () => void;
+  rpgQuestLabel?: string;
 }
 
 export function BonusModal({
@@ -21,6 +23,8 @@ export function BonusModal({
   muted,
   onClose,
   onEarnBadge,
+  onLaunchRpgQuest,
+  rpgQuestLabel,
 }: BonusModalProps) {
   const [step, setStep] = useState<BonusStep>('panorama');
   const [puzzleDone, setPuzzleDone] = useState(false);
@@ -107,9 +111,24 @@ export function BonusModal({
               {(puzzleDone || hasBadge) && <Check className="w-4 h-4 text-[#2d6a3e]" strokeWidth={3} />}
             </button>
           </div>
-          <span className="text-xs font-bold text-[#875810] whitespace-nowrap">
-            {site.badgeTitle}
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {onLaunchRpgQuest && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(muted);
+                  onLaunchRpgQuest();
+                }}
+                className="px-2.5 py-1 bg-[#070f24] hover:bg-[#10244a] border-2 border-[#f8cc28] text-[#f8cc28] text-[10px] sm:text-xs font-bold uppercase tracking-[0.04em] whitespace-nowrap cursor-pointer"
+                style={{ fontFamily: '"Courier New", Consolas, monospace' }}
+              >
+                ▶ {rpgQuestLabel ?? 'RPG QUEST'}
+              </button>
+            )}
+            <span className="text-xs font-bold text-[#875810] whitespace-nowrap">
+              {site.badgeTitle}
+            </span>
+          </div>
         </div>
 
         {/* Body */}

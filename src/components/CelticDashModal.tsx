@@ -48,15 +48,22 @@ import {
   playRetroStomp,
   playRetroTorc,
 } from '../utils/retroAudio';
+import { VoyagerBadgeIcon } from './ScotlandPixelArt';
+import { assetUrl } from '../utils/assetUrl';
+
+const ST_KIERANS_CREST_SRC = assetUrl('src/assets/images/st_kierans_crest.png');
+const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 
 interface CelticDashModalProps {
   muted: boolean;
   explorerBadgesCount: number;
+  earnedRelicsCount: number;
+  voyagerBadgeEarned: boolean;
   onToggleMute: () => void;
   onClose: () => void;
 }
 
-type DashPhase = 'ready' | 'playing' | 'roulette_won' | 'victory' | 'gameover';
+type DashPhase = 'ready' | 'playing' | 'respawning' | 'roulette_won' | 'victory' | 'gameover';
 
 interface PopTorc {
   x: number;
@@ -172,15 +179,19 @@ function PrizeIllustration({ prize }: { prize: RoulettePrize }) {
 export function CelticDashModal({
   muted,
   explorerBadgesCount,
+  earnedRelicsCount,
+  voyagerBadgeEarned,
   onToggleMute,
   onClose,
 }: CelticDashModalProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const respawnTimerRef = useRef<number | null>(null);
   const mutedRef = useRef(muted);
   const phaseRef = useRef<DashPhase>('ready');
 
   const [phase, setPhase] = useState<DashPhase>('ready');
+  const [respawnReason, setRespawnReason] = useState<'pit' | 'hearts'>('hearts');
   const [hud, setHud] = useState<HudSnapshot>({
     hearts: 3,
     torcs: 0,
@@ -193,6 +204,14 @@ export function CelticDashModal({
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
+  useEffect(() => {
+    return () => {
+      if (respawnTimerRef.current !== null) {
+        window.clearTimeout(respawnTimerRef.current);
+      }
+    };
+  }, []);
 
   // Multi-touch pointer tracking (allows holding Right + tapping Jump simultaneously!)
   const leftPointers = useRef<Set<number>>(new Set());
@@ -424,6 +443,22 @@ export function CelticDashModal({
       bh: number
     ) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 
+    const scheduleStartRespawn = (reason: 'pit' | 'hearts') => {
+      leftPointers.current.clear();
+      rightPointers.current.clear();
+      jumpPointers.current.clear();
+      setTouchActive({ left: false, right: false, jump: false });
+      setRespawnReason(reason);
+      phaseRef.current = 'respawning';
+      setPhase('respawning');
+      if (respawnTimerRef.current !== null) {
+        window.clearTimeout(respawnTimerRef.current);
+      }
+      respawnTimerRef.current = window.setTimeout(() => {
+        resetSimulation('playing');
+      }, 850);
+    };
+
     const triggerPlayerHurt = (fellInRiver: boolean) => {
       const s = simRef.current;
       const p = s.player;
@@ -432,26 +467,17 @@ export function CelticDashModal({
       if (fellInRiver) {
         playRetroSplash(mutedRef.current);
         spawnBurst(p.x + p.w / 2, GROUND_Y + 12, '#dff7ff', 10, 95);
-        p.hearts -= 1;
+        p.hearts = Math.max(0, p.hearts - 1);
         p.powered = false;
-        p.invulnTimer = 1.6;
         p.vx = 0;
-        p.vy = -120;
-        if (p.hearts <= 0) {
-          p.hearts = 0;
-          phaseRef.current = 'gameover';
-          setPhase('gameover');
-        } else {
-          // Gentle respawn safely onto nearest stone ledge behind the river!
-          p.x = p.lastSafeX;
-          p.y = Math.min(p.lastSafeY, GROUND_Y - p.h - 4);
-        }
+        p.vy = 0;
         setHud({
           hearts: p.hearts,
           torcs: p.torcs,
           powered: p.powered,
-          progressPct: Math.min(100, Math.round((p.x / s.level.goalBox.x) * 100)),
+          progressPct: 0,
         });
+        scheduleStartRespawn('pit');
         return;
       }
 
@@ -472,8 +498,14 @@ export function CelticDashModal({
         spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#ffd44f', 8, 70);
         if (p.hearts <= 0) {
           p.hearts = 0;
-          phaseRef.current = 'gameover';
-          setPhase('gameover');
+          setHud({
+            hearts: 0,
+            torcs: p.torcs,
+            powered: false,
+            progressPct: Math.min(100, Math.round((p.x / s.level.goalBox.x) * 100)),
+          });
+          scheduleStartRespawn('hearts');
+          return;
         }
       }
       setHud({
@@ -792,9 +824,29 @@ export function CelticDashModal({
           }
         }
 
-        // Goal Roulette collision (generous hitbox so jumping up from any side hits cleanly!)
+        // Goal Roulette & Grand Celtic Banner Flagpole collision (generous finish zone!)
         const gb = level.goalBox;
-        if (overlaps(p.x - 2, p.y - 2, p.w + 4, p.h + 4, gb.x - 4, gb.y - 4, gb.size + 8, gb.size + 8)) {
+        const hitGoalBox = overlaps(
+          p.x - 2,
+          p.y - 2,
+          p.w + 4,
+          p.h + 4,
+          gb.x - 4,
+          gb.y - 4,
+          gb.size + 8,
+          gb.size + 8
+        );
+        const hitFlagpole = overlaps(
+          p.x - 2,
+          p.y - 2,
+          p.w + 4,
+          p.h + 4,
+          gb.x + gb.size + 14,
+          44,
+          24,
+          GROUND_Y - 44
+        );
+        if (hitGoalBox || hitFlagpole) {
           s.rouletteLocked = true;
           s.wonPrize = ROULETTE_CYCLE[s.rouletteIdx];
           s.rouletteLockTimer = 1.45;
@@ -1168,12 +1220,12 @@ export function CelticDashModal({
           {/* Start Overlay */}
           {phase === 'ready' && (
             <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d2229]/45 p-4">
-              <div className="w-full max-w-[420px] rounded-2xl bg-[#f7eed8]/96 border-4 border-[#c98f22] shadow-2xl px-6 py-5 text-center animate-pop-in">
+              <div className="w-full max-w-[430px] rounded-2xl bg-[#f7eed8]/96 border-4 border-[#c98f22] shadow-2xl px-6 py-5 text-center animate-pop-in">
                 <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#2c2015] leading-tight">
                   Celtic Dash!
                 </h3>
                 <p className="text-sm sm:text-base font-semibold text-[#4d3a27] mt-1.5 leading-snug">
-                  Run across Ancient Ireland, bump glowing <span className="font-bold">?</span> rune blocks, hop over wild boars, and hit the spinning Goal Box!
+                  Sprint across Ancient Ireland, collect Golden Torcs, hop over wild boars &amp; rolling boulders, and reach the grand Celtic Banner!
                 </p>
                 <p className="text-xs font-bold text-[#6e542a] mt-2">
                   Touch buttons or Arrow keys + Spacebar to jump
@@ -1192,7 +1244,31 @@ export function CelticDashModal({
             </div>
           )}
 
-          {/* Gentle Try Again Overlay */}
+          {/* Clean Start-of-Dash Respawn Flash (Pit or 0 Hearts) */}
+          {phase === 'respawning' && (
+            <div
+              className="absolute inset-0 z-30 flex items-center justify-center bg-black/62 p-4"
+              style={{ fontFamily: nesFont }}
+            >
+              <div
+                className="w-full max-w-[390px] bg-[#000000] px-5 py-4 text-center"
+                style={{
+                  border: '2px solid #fcfcfc',
+                  outline: '2px solid #f8cc28',
+                  outlineOffset: '-6px',
+                }}
+              >
+                <p className="text-sm sm:text-base font-bold uppercase text-[#f8cc28]">
+                  {respawnReason === 'pit' ? 'SPLASH! INTO THE RIVER!' : 'OUT OF HEARTS!'}
+                </p>
+                <p className="mt-1.5 text-xs font-bold uppercase text-[#fcfcfc]">
+                  RESPAWNING CLEANLY AT THE START OF THE DASH...
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Gentle Try Again Overlay (fallback) */}
           {phase === 'gameover' && (
             <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d2229]/55 p-4">
               <div className="w-full max-w-[380px] rounded-2xl bg-[#f7eed8] border-4 border-[#c98f22] shadow-2xl px-6 py-5 text-center animate-pop-in">
@@ -1225,69 +1301,106 @@ export function CelticDashModal({
 
           {/* Goal Roulette Locked Banner */}
           {phase === 'roulette_won' && (
-            <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 rounded-xl bg-[#2c2015]/92 border-3 border-[#ffd44f] px-5 py-2 text-center shadow-xl animate-pop-in">
-              <p className="font-display text-lg sm:text-2xl font-bold text-[#ffe37d]">
-                You won: {prizeMeta.label}!
+            <div
+              className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-30 bg-[#000000] border-2 border-[#f8cc28] px-5 py-2 text-center"
+              style={{ fontFamily: nesFont, boxShadow: '4px 4px 0 #000000' }}
+            >
+              <p className="text-sm sm:text-lg font-bold uppercase tracking-[0.06em] text-[#ffe37d]">
+                CELTIC BANNER REACHED! PRIZE: {prizeMeta.label.toUpperCase()}!
               </p>
             </div>
           )}
 
-          {/* Celebratory "Legend of Ancient Éire" Victory Screen */}
+          {/* Final Retro NES Completion Screen: ST. KIERAN'S PRIMARY SCHOOL — MASTER OF ANCIENT ÉIRE! */}
           {phase === 'victory' && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d2229]/62 p-3 sm:p-5">
-              <div className="w-full max-w-[490px] max-h-[82vh] overflow-y-auto safe-scroll rounded-2xl bg-[#f7eed8] border-4 border-[#c98f22] shadow-2xl px-5 py-5 text-center animate-pop-in">
-                <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#2c2015] leading-tight text-balance">
-                  Legend of Ancient Éire!
-                </h3>
-                <p className="text-sm font-semibold text-[#5c431b] mt-1">
-                  Stage Clear — You beat Celtic Dash!
-                </p>
-
-                {/* Locked Roulette Prize Display */}
-                <div
-                  className="mt-3 mx-auto max-w-[300px] rounded-xl border-3 p-3 flex flex-col items-center gap-1 shadow-sm"
-                  style={{ backgroundColor: prizeMeta.bg, borderColor: prizeMeta.border }}
-                >
-                  <PrizeIllustration prize={wonPrize} />
-                  <p className="font-display text-lg font-bold text-[#2c2015]">
-                    {prizeMeta.label}
-                  </p>
-                  <p className="text-xs font-semibold text-[#4d3a27]">{prizeMeta.blurb}</p>
-                </div>
-
-                {/* Clean Summary Stats */}
-                <div className="mt-3 flex items-center justify-center gap-5 text-sm sm:text-base font-bold text-[#2c2015] tabular-nums">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className="inline-block w-4 h-4 rounded-full border-[3px] border-[#c98f22]"
-                      aria-hidden="true"
+            <div
+              className="absolute inset-0 z-30 flex items-center justify-center bg-[#040814]/82 p-2.5 sm:p-4"
+              style={{ fontFamily: nesFont }}
+            >
+              <div
+                className="w-full max-w-[600px] max-h-[82vh] bg-[#070f24] text-[#fcfcfc] px-4 py-3.5 sm:px-6 sm:py-4 text-center flex flex-col items-center gap-2.5 overflow-hidden"
+                style={{
+                  border: '3px solid #fcfcfc',
+                  outline: '2px solid #f8cc28',
+                  outlineOffset: '-7px',
+                  boxShadow: '8px 8px 0 #000000',
+                }}
+              >
+                {/* Cropped St. Kieran's Primary School Crest */}
+                <div className="flex items-center justify-center gap-3">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#fcfcfc] border-2 border-[#f8cc28] overflow-hidden shrink-0 flex items-center justify-center">
+                    <img
+                      src={ST_KIERANS_CREST_SRC}
+                      alt="St. Kieran's Primary School Crest"
+                      className="w-full h-full object-cover"
                     />
-                    <span>{hud.torcs} Golden Torcs</span>
                   </div>
-                  <span aria-hidden="true" className="text-[#c2ab7f]">
-                    ·
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Award className="w-5 h-5 text-[#b57c24]" />
-                    <span>{explorerBadgesCount} / 7 Badges</span>
+                  <div className="text-left">
+                    <p className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.08em] text-[#7dff8e]">
+                      ★ GRAND FINALE COMPLETE ★
+                    </p>
+                    <h3 className="text-xs sm:text-[15px] font-bold uppercase tracking-[0.05em] text-[#f8cc28] leading-snug">
+                      ST. KIERAN&apos;S PRIMARY SCHOOL — MASTER OF ANCIENT ÉIRE!
+                    </h3>
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                {/* 3-Column Retro NES Trophy & Scoreboard */}
+                <div className="w-full grid grid-cols-3 gap-2 pt-0.5">
+                  {/* 12/12 RPG Relics */}
+                  <div className="bg-[#000000] border-2 border-[#fcfcfc] px-2 py-2 flex flex-col items-center justify-center gap-1">
+                    <Award className="w-6 h-6 text-[#f8cc28]" />
+                    <span className="text-xs sm:text-sm font-bold text-[#ffe37d] tabular-nums">
+                      {earnedRelicsCount}/12 RELICS
+                    </span>
+                    <span className="text-[9px] font-bold uppercase text-[#9cc9e8]">
+                      {explorerBadgesCount}/7 BONUS BADGES
+                    </span>
+                  </div>
+
+                  {/* Voyager of Dál Riata Badge */}
+                  <div className="bg-[#000000] border-2 border-[#f8cc28] px-2 py-2 flex flex-col items-center justify-center gap-1">
+                    <VoyagerBadgeIcon className="w-7 h-7" />
+                    <span className="text-[10px] sm:text-[11px] font-bold uppercase text-[#7dff8e] leading-tight">
+                      VOYAGER OF DÁL RIATA
+                    </span>
+                    <span className="text-[9px] font-bold uppercase text-[#f8cc28]">
+                      {voyagerBadgeEarned ? 'BADGE EARNED ★' : 'SCOTLAND READY'}
+                    </span>
+                  </div>
+
+                  {/* Celtic Dash Torc Score + Roulette Prize */}
+                  <div className="bg-[#000000] border-2 border-[#fcfcfc] px-2 py-2 flex flex-col items-center justify-center gap-1">
+                    <div className="scale-[0.42] -my-4 h-12 flex items-center justify-center">
+                      <PrizeIllustration prize={wonPrize} />
+                    </div>
+                    <span className="text-xs sm:text-sm font-bold text-[#ffe37d] tabular-nums">
+                      {hud.torcs} TORCS
+                    </span>
+                    <span className="text-[9px] font-bold uppercase text-[#9cc9e8] truncate max-w-full">
+                      {prizeMeta.label.toUpperCase()}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Chunky NES Action Buttons */}
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                   <button
                     type="button"
                     onClick={startPlay}
-                    className="btn-chunky flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-xl bg-[#2d6a3e] border-2 border-[#184023] text-white text-base font-bold shadow-[0_4px_0_#14351c] cursor-pointer"
+                    className="min-h-[46px] px-5 bg-[#007c2c] hover:bg-[#009c38] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs sm:text-sm font-bold uppercase tracking-[0.07em] flex items-center gap-2 cursor-pointer"
+                    style={{ boxShadow: '3px 3px 0 #000000' }}
                   >
-                    <RotateCcw className="w-5 h-5" />
-                    <span>Play Again</span>
+                    <RotateCcw className="w-4 h-4" />
+                    <span>▶ REPLAY DASH</span>
                   </button>
                   <button
                     type="button"
                     onClick={onClose}
-                    className="btn-chunky min-h-[52px] px-6 rounded-xl bg-[#fff9ea] border-2 border-[#b89b6a] text-[#2c2015] text-base font-bold shadow-[0_4px_0_#9b8052] cursor-pointer"
+                    className="min-h-[46px] px-5 bg-[#1b2942] hover:bg-[#273c61] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs sm:text-sm font-bold uppercase tracking-[0.07em] cursor-pointer"
+                    style={{ boxShadow: '3px 3px 0 #000000' }}
                   >
-                    Back to Map
+                    RETURN TO MAP
                   </button>
                 </div>
               </div>
