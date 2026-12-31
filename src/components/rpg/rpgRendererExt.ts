@@ -7,6 +7,7 @@ import {
   drawTorchlightPool,
   fillTiledFloor,
 } from './pixelTextures';
+import { drawCrispLabelBox } from './crispCanvasText';
 
 export interface CollectibleItem {
   id: string;
@@ -375,13 +376,13 @@ function drawDruidsGateRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   ctx.fillRect(rr.x + 14, rr.y + 9, 2, 6);
   ctx.fillRect(rr.x + 8, rr.y + 15, 8, 2);
   ctx.fillRect(rr.x + 8, rr.y + 11, 2, 4);
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(rr.x - 8, rr.y + rr.h + 1, rr.w + 16, 9);
-  ctx.fillStyle = '#8ef0ff';
-  ctx.font = 'bold 6px "Courier New", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('RESET', rr.x + rr.w / 2, rr.y + rr.h + 5);
+  drawCrispLabelBox(ctx, rr.x + rr.w / 2, rr.y + rr.h + 7, 'RESET', {
+    fontSize: 14,
+    textColor: '#ffffff',
+    borderColor: '#4ad8ff',
+    padX: 8,
+    padY: 4,
+  });
 
   // 4 Solid Carved Stone Pillars
   for (const pil of dg.pillars) {
@@ -605,14 +606,14 @@ function drawTaraRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     ctx.fillRect(x + 12, y + 9, 4, 10);
     ctx.fillRect(x + 9, y + 12, 10, 4);
 
-    // Crisp province name plaque underneath each plate
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(x - 10, y + pl.h + 1, pl.w + 20, 10);
-    ctx.fillStyle = wrongFlash ? '#ff8888' : pl.lit ? '#7dff8e' : '#fff5b8';
-    ctx.font = 'bold 7px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(pl.name, x + pl.w / 2, y + pl.h + 6);
+    // Crisp Hi-DPI province name plaque underneath each plate
+    drawCrispLabelBox(ctx, x + pl.w / 2, y + pl.h + 8, pl.name, {
+      fontSize: 15,
+      textColor: wrongFlash ? '#ffb0b0' : pl.lit ? '#7dff8e' : '#ffe875',
+      borderColor: wrongFlash ? '#ff5555' : pl.lit ? '#7dff8e' : pl.accent,
+      padX: 8,
+      padY: 4,
+    });
   }
 
   // 2 Patrolling Stone Sentinels guarding the four corners
@@ -668,101 +669,203 @@ function drawTaraRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 }
 
 /* ========================================================================= */
-/* LOCATION 8 — HILL OF UISNEACH (Catstone & Bealtaine Fire Puzzle)          */
+/* LOCATION 8 — HILL OF UISNEACH (20-Second Timed Bealtaine Torch Relay)     */
 /* ========================================================================= */
 function drawUisneachRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Emerald hilltop meadow & distant Midlands hills
+  const relay = s.uisneachRelay;
+  const litCount = s.braziers.filter((b) => b.lit).length;
+
+  // Emerald Midlands hilltop meadow & mossy stone ringfort boundary
   fillTiledFloor(ctx, 'forestGrass', 0, 0, RPG_W, RPG_H);
   drawCobbleWall(ctx, 32, 24, 416, 226, 'mossy', false);
   fillTiledFloor(ctx, 'grass', 42, 34, 396, 206);
   ctx.fillStyle = 'rgba(8, 16, 10, 0.34)';
   ctx.fillRect(42, 34, 396, 6);
 
-  // Four-province ceremonial gravel crossroads meeting at the Catstone!
-  fillTiledFloor(ctx, 'dirtPath', 230, 48, 20, 174);
-  fillTiledFloor(ctx, 'dirtPath', 82, 124, 316, 18);
+  // Ceremonial hilltop gravel pathways linking the central sacred mound to all 4 provincial quadrants
+  fillTiledFloor(ctx, 'dirtPath', 86, 58, 308, 18); // North sprint lane (ULSTER <-> LEINSTER)
+  fillTiledFloor(ctx, 'dirtPath', 86, 188, 308, 18); // South sprint lane (CONNACHT <-> MUNSTER)
+  fillTiledFloor(ctx, 'dirtPath', 86, 58, 20, 148); // West sprint lane (ULSTER <-> CONNACHT)
+  fillTiledFloor(ctx, 'dirtPath', 374, 58, 20, 148); // East sprint lane (LEINSTER <-> MUNSTER)
+  fillTiledFloor(ctx, 'dirtPath', 228, 144, 24, 86); // Entrance path up to Fire Pit & Cat Stone
 
-  // Central Catstone (Aill na Míreann) — famous limestone boulder with eternal flame
-  const cx = 240;
-  const cy = 132;
-  const f = Math.floor(s.time * 9) % 2;
-  drawTorchlightPool(ctx, cx, cy, s.time, 3, 'warm');
-  drawOvalShadow(ctx, cx, cy + 16, 23, 6);
-  ctx.fillStyle = '#242220';
-  ctx.fillRect(cx - 20, cy - 15, 40, 30);
-  ctx.fillStyle = '#8e918a';
-  ctx.fillRect(cx - 18, cy - 13, 36, 26);
-  ctx.fillStyle = '#bec2ba';
-  ctx.fillRect(cx - 14, cy - 11, 24, 10);
-  // Eternal golden Bealtaine flame on top of Catstone
-  ctx.fillStyle = '#e83e1c';
-  ctx.fillRect(cx - 7, cy - 20 - f, 14, 12 + f);
-  ctx.fillStyle = '#f8cc28';
-  ctx.fillRect(cx - 4, cy - 17 - f, 8, 9);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(cx - 2, cy - 14, 4, 4);
+  // Sacred stone circle mosaic around the Cat Stone & Central Bealtaine Fire Pit
+  ctx.strokeStyle = relay.firePitLit ? 'rgba(255, 204, 72, 0.55)' : 'rgba(210, 204, 178, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(240, 134, 52, 42, 0, 0, Math.PI * 2);
+  ctx.stroke();
 
-  // 4 Provincial Compass Braziers (N, E, S, W)
+  // 4 mossy hilltop rock outcrops (providing landmarks & sprint corridors)
+  const outcrops = [
+    { x: 158, y: 96, w: 20, h: 20 },
+    { x: 302, y: 96, w: 20, h: 20 },
+    { x: 158, y: 154, w: 20, h: 20 },
+    { x: 302, y: 154, w: 20, h: 20 },
+  ];
+  for (const r of outcrops) {
+    drawOvalShadow(ctx, r.x + r.w / 2, r.y + r.h + 2, 11, 4);
+    ctx.fillStyle = '#202620';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.fillStyle = '#6f786d';
+    ctx.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
+    ctx.fillStyle = '#9aa698';
+    ctx.fillRect(r.x + 3, r.y + 3, r.w - 8, 6);
+    ctx.fillStyle = '#4e7c44';
+    ctx.fillRect(r.x + 4, r.y + 2, 7, 3);
+    ctx.fillRect(r.x + 12, r.y + 12, 4, 4);
+  }
+
+  // Massive Cat Stone (Aill na Míreann) — famous cleft limestone boulder at the ancient centre of Ireland
+  const csX = 240;
+  const csY = 110;
+  drawOvalShadow(ctx, csX, csY + 15, 25, 6);
+  ctx.fillStyle = '#1c1e1b';
+  ctx.fillRect(csX - 22, csY - 14, 44, 28);
+  ctx.fillStyle = '#7d837a';
+  ctx.fillRect(csX - 20, csY - 12, 40, 24);
+  ctx.fillStyle = '#aeb5aa';
+  ctx.fillRect(csX - 18, csY - 10, 32, 10);
+  ctx.fillStyle = '#d3d9cf';
+  ctx.fillRect(csX - 14, csY - 9, 18, 4);
+  // Iconic diagonal fissure & mossy cap on the Cat Stone
+  ctx.fillStyle = '#333832';
+  ctx.fillRect(csX - 3, csY - 10, 3, 18);
+  ctx.fillRect(csX, csY - 2, 3, 10);
+  ctx.fillStyle = '#4f8545';
+  ctx.fillRect(csX + 6, csY - 12, 11, 4);
+  ctx.fillRect(csX - 18, csY + 6, 8, 4);
+
+  // Central Bealtaine Fire Pit right in front of the Cat Stone (unlit -> erupts into blazing bonfire at 4/4!)
+  const fpX = 240;
+  const fpY = 148;
+  const f = Math.floor(s.time * 11) % 2;
+  if (relay.firePitLit) {
+    drawTorchlightPool(ctx, fpX, fpY - 4, s.time, 4, 'warm');
+  }
+  drawOvalShadow(ctx, fpX, fpY + 12, 18, 5);
+  // Circular fieldstone hearth ring
+  ctx.fillStyle = '#221f1c';
+  ctx.fillRect(fpX - 16, fpY - 11, 32, 22);
+  ctx.fillStyle = '#736c63';
+  ctx.fillRect(fpX - 14, fpY - 9, 28, 18);
+  ctx.fillStyle = '#2e2118';
+  ctx.fillRect(fpX - 10, fpY - 6, 20, 12);
+  // Stacked oak logs inside the Bealtaine pit
+  ctx.fillStyle = '#6b4226';
+  ctx.fillRect(fpX - 8, fpY - 2, 16, 4);
+  ctx.fillStyle = '#8b5a34';
+  ctx.fillRect(fpX - 5, fpY - 5, 10, 10);
+
+  if (relay.firePitLit) {
+    // Roaring golden Bealtaine Bonfire!
+    ctx.fillStyle = 'rgba(255, 138, 32, 0.42)';
+    ctx.fillRect(fpX - 19, fpY - 24, 38, 34);
+    ctx.fillStyle = '#e83b18';
+    ctx.fillRect(fpX - 11, fpY - 19 - f * 2, 22, 21 + f * 2);
+    ctx.fillStyle = '#ff8c24';
+    ctx.fillRect(fpX - 8, fpY - 16 - f, 16, 17 + f);
+    ctx.fillStyle = '#f8d838';
+    ctx.fillRect(fpX - 5, fpY - 12 - f, 10, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(fpX - 2, fpY - 7, 4, 6);
+  } else {
+    // Crisp unlit label below the central pit
+    drawCrispLabelBox(ctx, fpX, fpY + 19, 'GREAT FIRE PIT', {
+      fontSize: 14,
+      textColor: '#ffffff',
+      borderColor: '#9fb0c2',
+      padX: 9,
+      padY: 4,
+    });
+  }
+
+  // 4 Provincial Braziers in the four quadrants (ULSTER, LEINSTER, CONNACHT, MUNSTER)
   for (const b of s.braziers) {
     const bx = px(b.x);
     const by = px(b.y);
-    const isNext = !b.lit && b.order === s.nextBrazierIndex;
 
-    if (isNext && s.carryingFlame) {
-      ctx.fillStyle = 'rgba(255, 224, 102, 0.25)';
-      ctx.fillRect(bx - 16, by - 16, 32, 32);
+    // Golden beacon pulse on unlit braziers during an active relay (or before starting)
+    if (!b.lit && !relay.firePitLit) {
+      const pulse = 0.16 + 0.12 * Math.sin(s.time * 6 + b.order);
+      ctx.fillStyle = relay.relayActive
+        ? `rgba(255, 200, 64, ${pulse.toFixed(2)})`
+        : `rgba(125, 255, 142, ${(pulse * 0.85).toFixed(2)})`;
+      ctx.fillRect(bx - 16, by - 15, 32, 30);
     }
 
-    ctx.fillStyle = '#1e1b18';
+    drawOvalShadow(ctx, bx, by + 10, 12, 4);
+    ctx.fillStyle = '#1d1916';
     ctx.fillRect(bx - 11, by - 9, 22, 18);
-    ctx.fillStyle = '#6e655b';
+    ctx.fillStyle = '#6c6359';
     ctx.fillRect(bx - 9, by - 7, 18, 14);
-    ctx.fillStyle = '#332820';
+    ctx.fillStyle = '#33271e';
     ctx.fillRect(bx - 6, by - 5, 12, 9);
 
     if (b.lit) {
-      const bf = Math.floor(s.time * 11 + b.order) % 2;
-      ctx.fillStyle = 'rgba(255, 140, 36, 0.38)';
-      ctx.fillRect(bx - 16, by - 18, 32, 28);
+      const bf = Math.floor(s.time * 12 + b.order) % 2;
+      ctx.fillStyle = 'rgba(255, 142, 34, 0.38)';
+      ctx.fillRect(bx - 16, by - 19, 32, 29);
       ctx.fillStyle = '#e84118';
-      ctx.fillRect(bx - 6, by - 13 - bf, 12, 12 + bf);
+      ctx.fillRect(bx - 6, by - 14 - bf, 12, 13 + bf);
       ctx.fillStyle = '#f8cc28';
-      ctx.fillRect(bx - 4, by - 10 - bf, 8, 8);
+      ctx.fillRect(bx - 4, by - 11 - bf, 8, 9);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(bx - 1, by - 7, 2, 4);
     }
 
-    // Crisp compass badge (N / E / S / W)
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(bx - 7, by + 10, 14, 10);
-    ctx.fillStyle = b.lit ? '#7dff8e' : '#f8cc28';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(b.id, bx, by + 15.5);
+    // Crisp Hi-DPI Provincial Name Plaque
+    drawCrispLabelBox(ctx, bx, by + 17, b.province, {
+      fontSize: 15,
+      textColor: b.lit ? '#7dff8e' : '#ffe875',
+      borderColor: b.lit ? '#7dff8e' : '#f8cc28',
+      padX: 8,
+      padY: 4,
+    });
   }
 
-  // Drifting Ember Gusts (hazards to dodge!)
-  for (const eg of s.emberGusts) {
-    const ex = px(eg.x);
-    const ey = px(eg.y);
-    const pulse = Math.floor(s.time * 12) % 2;
-    ctx.fillStyle = 'rgba(255, 76, 28, 0.32)';
-    ctx.fillRect(ex - eg.r - 3, ey - eg.r - 3, (eg.r + 3) * 2, (eg.r + 3) * 2);
-    ctx.fillStyle = '#e8341c';
-    ctx.fillRect(ex - eg.r, ey - eg.r, eg.r * 2, eg.r * 2);
-    ctx.fillStyle = '#ff9829';
-    ctx.fillRect(ex - eg.r + 3, ey - eg.r + 3, eg.r * 2 - 6, eg.r * 2 - 6);
-    ctx.fillStyle = '#fff5b8';
-    ctx.fillRect(ex - 3 + pulse, ey - 3, 5, 5);
+  // 3 Drifting Ember Gusts (clear hazards while sprinting between quadrants)
+  if (!relay.firePitLit) {
+    for (const eg of s.emberGusts) {
+      const ex = px(eg.x);
+      const ey = px(eg.y);
+      const pulse = Math.floor(s.time * 12) % 2;
+      ctx.fillStyle = 'rgba(255, 76, 28, 0.32)';
+      ctx.fillRect(ex - eg.r - 3, ey - eg.r - 3, (eg.r + 3) * 2, (eg.r + 3) * 2);
+      ctx.fillStyle = '#e8341c';
+      ctx.fillRect(ex - eg.r, ey - eg.r, eg.r * 2, eg.r * 2);
+      ctx.fillStyle = '#ff9829';
+      ctx.fillRect(ex - eg.r + 3, ey - eg.r + 3, eg.r * 2 - 6, eg.r * 2 - 6);
+      ctx.fillStyle = '#fff5b8';
+      ctx.fillRect(ex - 3 + pulse, ey - 3, 5, 5);
+    }
   }
 
-  drawCounterBadge(
-    ctx,
-    s.carryingFlame
-      ? `FLAME LIT • ${s.nextBrazierIndex}/4`
-      : `FIRES ${s.nextBrazierIndex}/4`
-  );
+  // Crisp Hi-DPI Top-Center 20-Second Bealtaine Torch Relay HUD Banner
+  const isUrgent = relay.relayActive && relay.relayTimer <= 5.0;
+  const urgentFlash = isUrgent && Math.floor(s.time * 10) % 2 === 0;
+  const hudText = relay.firePitLit
+    ? 'BEALTAINE FIRE LIT! CLAIM RELIC'
+    : relay.relayActive
+      ? `RELAY: ${relay.relayTimer.toFixed(1)}s  •  BRAZIERS ${litCount}/4`
+      : 'PRESS A AT ANY BRAZIER • 20s RELAY';
+  drawCrispLabelBox(ctx, RPG_W / 2, 16, hudText, {
+    fontSize: 15,
+    minLogicalWidth: 240,
+    bgColor: urgentFlash ? 'rgba(110, 16, 16, 0.96)' : 'rgba(7, 10, 16, 0.94)',
+    textColor: relay.firePitLit ? '#7dff8e' : isUrgent ? '#ffffff' : '#ffe875',
+    borderColor: relay.firePitLit
+      ? '#7dff8e'
+      : isUrgent
+        ? '#ff5a5a'
+        : relay.relayActive
+          ? '#ffaa33'
+          : '#f8cc28',
+    progress: relay.relayActive && !relay.firePitLit ? relay.relayTimer / relay.maxTime : undefined,
+    progressColor: isUrgent ? 'rgba(255, 68, 68, 0.36)' : 'rgba(255, 168, 44, 0.30)',
+    padX: 12,
+    padY: 6,
+  });
 }
 
 /* ========================================================================= */
@@ -877,13 +980,13 @@ function drawRathcroghanRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(sx + 4, gy - 2, 4, 8);
     } else {
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(gx - 28, gy - 32, 56, 11);
-      ctx.fillStyle = '#ffe066';
-      ctx.font = 'bold 8px "Courier New", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('HIT WITH A!', gx, gy - 26.5);
+      drawCrispLabelBox(ctx, gx, gy - 28, 'HIT WITH A!', {
+        fontSize: 15,
+        textColor: '#ffe875',
+        borderColor: '#f8cc28',
+        padX: 9,
+        padY: 4,
+      });
     }
   }
 }
@@ -984,85 +1087,179 @@ function drawGriananRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 }
 
 /* ========================================================================= */
-/* LOCATION 11 — CROAGH PATRICK (Lughnasadh Mountain Ascent & Hermit Trial)  */
+/* LOCATION 11 — CROAGH PATRICK (Boulder Gauntlet & Summit Riddle Gate)      */
 /* ========================================================================= */
 function drawCroaghRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Animated Clew Bay sparkling water & emerald islands across the top horizon
-  drawAnimatedPixelWaves(ctx, 0, 0, RPG_W, 34, s.time);
+  const pulse = 0.5 + 0.5 * Math.sin(s.time * 5.2);
+
+  // Sparkling Clew Bay & emerald drumlin islands across the northern horizon
+  drawAnimatedPixelWaves(ctx, 0, 0, RPG_W, 28, s.time);
   ctx.fillStyle = '#f8cc28';
-  ctx.fillRect(408, 6, 16, 16);
+  ctx.fillRect(396, 5, 14, 14);
   ctx.fillStyle = '#fff9cc';
-  ctx.fillRect(410, 8, 8, 6);
+  ctx.fillRect(398, 7, 6, 5);
   ctx.fillStyle = '#387d39';
-  ctx.fillRect(72, 20, 34, 8);
-  ctx.fillRect(156, 22, 46, 7);
-  ctx.fillRect(320, 19, 38, 9);
+  ctx.fillRect(58, 15, 36, 7);
+  ctx.fillRect(136, 17, 42, 6);
+  ctx.fillRect(310, 15, 40, 8);
 
-  // Steep mountain rock slope & textured quartz scree footpath
-  ctx.fillStyle = '#474039';
-  ctx.fillRect(0, 30, RPG_W, RPG_H - 30);
-  fillTiledFloor(ctx, 'screePath', 42, 34, 396, 212);
+  // Steep dark mountain cliff bedrock base
+  ctx.fillStyle = '#3a342e';
+  ctx.fillRect(0, 24, RPG_W, RPG_H - 24);
 
-  // Summit golden harvest meadow around Hermit
-  fillTiledFloor(ctx, 'grass', 178, 36, 124, 50);
-  ctx.fillStyle = '#d4aa3b';
-  ctx.fillRect(214, 42, 52, 38);
-  ctx.fillStyle = '#ffe37d';
-  ctx.fillRect(216, 44, 48, 3);
+  // Vertical quartz scree climbing trail (x: 152..328) + safe stone cliff alcoves
+  fillTiledFloor(ctx, 'screePath', 98, 64, 284, 186);
 
-  // Steep rocky switchback cliff ledges (with 6px drop shadows!)
-  for (const w of s.walls) {
-    drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'scree', w.y < 236);
+  // Safe stone alcoves carved into left & right cliffs (subtle cool slate-moss highlight)
+  const alcoves = [
+    { x: 98, y: 184, w: 54, h: 36 }, // Bottom-Left (Tablet I)
+    { x: 328, y: 162, w: 54, h: 36 }, // Mid-Right (Tablet II)
+    { x: 98, y: 108, w: 54, h: 36 }, // Upper-Left (Tablet III)
+    { x: 328, y: 104, w: 54, h: 32 }, // Upper-Right rest alcove
+  ];
+  for (const al of alcoves) {
+    fillTiledFloor(ctx, 'limestoneFloor', al.x, al.y, al.w, al.h);
+    ctx.fillStyle = 'rgba(125, 255, 142, 0.12)';
+    ctx.fillRect(al.x + 1, al.y + 1, al.w - 2, al.h - 2);
+    ctx.strokeStyle = 'rgba(196, 212, 198, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(al.x + 0.5, al.y + 0.5, al.w - 1, al.h - 1);
   }
 
-  // Slow-rolling pixel pebbles / boulders tumbling down the mountain!
+  // Safe summit ledge below the Summit Gate (y: 74..100) & safe trailhead at bottom (y: 226..250)
+  fillTiledFloor(ctx, 'grass', 152, 74, 176, 26);
+  fillTiledFloor(ctx, 'grass', 152, 226, 176, 24);
+
+  // 3 Staggered Vertical Boulder Chute Tracks (x = 186, 240, 294)
+  for (const laneX of [186, 240, 294]) {
+    ctx.fillStyle = 'rgba(28, 22, 18, 0.24)';
+    ctx.fillRect(laneX - 10, 100, 20, 126);
+    // Subtle downward chevron hazard marker at top of each boulder lane
+    ctx.fillStyle = 'rgba(248, 204, 40, 0.55)';
+    ctx.fillRect(laneX - 4, 101, 8, 2);
+    ctx.fillRect(laneX - 2, 103, 4, 2);
+  }
+
+  // Summit Chapel / Altar Sanctuary at the peak (x: 196..284, y: 26..64)
+  fillTiledFloor(ctx, 'limestoneFloor', 196, 26, 88, 38);
+  ctx.fillStyle = '#3b4a3e';
+  ctx.fillRect(216, 30, 48, 28);
+  ctx.fillStyle = '#c8a642';
+  ctx.fillRect(220, 32, 40, 24);
+  ctx.fillStyle = '#f5de7a';
+  ctx.fillRect(224, 35, 32, 18);
+
+  // Draw all cliff walls, alcove jambs & summit chapel walls
+  for (const w of s.walls) {
+    drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'scree', w.y < 240);
+  }
+
+  // Relic Preview inside the Summit Chapel behind the sealed Summit Gate
+  if (!s.relicDrop.spawned && !s.relicDrop.collected) {
+    const bob = Math.round(Math.sin(s.time * 4.5) * 1.5);
+    ctx.fillStyle = `rgba(255, 224, 102, ${0.24 + pulse * 0.16})`;
+    ctx.fillRect(230, 35 + bob, 20, 18);
+    ctx.fillStyle = '#30220a';
+    ctx.fillRect(238, 37 + bob, 4, 14);
+    ctx.fillStyle = '#ffe066';
+    ctx.fillRect(236, 36 + bob, 8, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(239, 37 + bob, 2, 3);
+  }
+
+  // Sliding Summit Gate at x: 222..258, y: 64..74
+  const slide = Math.round(s.croaghGateProgress * 18);
+  if (slide < 18) {
+    const halfW = 18 - slide;
+    ctx.fillStyle = '#181410';
+    ctx.fillRect(222, 64, halfW, 10);
+    ctx.fillRect(258 - halfW, 64, halfW, 10);
+    ctx.fillStyle = '#8b6a3e';
+    ctx.fillRect(223, 65, Math.max(0, halfW - 1), 8);
+    ctx.fillRect(258 - halfW, 65, Math.max(0, halfW - 1), 8);
+    ctx.fillStyle = '#d4b26a';
+    ctx.fillRect(223, 65, Math.max(0, halfW - 1), 2);
+    ctx.fillRect(258 - halfW, 65, Math.max(0, halfW - 1), 2);
+    if (!s.croaghQuizDone) {
+      ctx.fillStyle = '#141008';
+      ctx.fillRect(236, 65, 8, 8);
+      ctx.fillStyle = '#f8cc28';
+      ctx.fillRect(238, 67, 4, 4);
+    }
+  }
+
+  // Rolling boulders tumbling steadily down the 3 vertical lanes!
   for (const rock of s.rollingRocks) {
     if (!rock.active) continue;
     const rx = px(rock.x);
     const ry = px(rock.y);
     const r = rock.r;
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(rx - r, ry + r - 2, r * 2, 4);
-    ctx.fillStyle = '#1f1c1a';
+    drawOvalShadow(ctx, rx, ry + r, r, 3.5);
+    ctx.fillStyle = '#1b1816';
     ctx.fillRect(rx - r, ry - r, r * 2, r * 2);
     ctx.fillStyle = '#7c756c';
     ctx.fillRect(rx - r + 2, ry - r + 2, r * 2 - 4, r * 2 - 4);
-    // Spinning highlight pixel so it visibly rolls
-    const spin = Math.floor(s.time * 10 + rock.id) % 4;
+    ctx.fillStyle = '#5c564f';
+    ctx.fillRect(rx - r + 2, ry + 1, r * 2 - 4, r - 3);
+    // Spinning quartz highlight so boulders visibly tumble downward
+    const spin = Math.floor(s.time * 12 + rock.id) % 4;
     const ox = spin === 0 || spin === 3 ? -3 : 1;
     const oy = spin < 2 ? -3 : 1;
-    ctx.fillStyle = '#c4bdb2';
+    ctx.fillStyle = '#ded8cc';
     ctx.fillRect(rx + ox, ry + oy, 3, 3);
   }
 
-  drawCounterBadge(ctx, s.croaghQuizDone ? 'SUMMIT CLEAR!' : 'CLIMB TO HERMIT');
+  drawCounterBadge(ctx, s.croaghQuizDone ? 'SUMMIT GATE OPEN!' : '3 TABLETS • HERMIT');
 }
 
 /* ========================================================================= */
-/* LOCATION 12 — ROCK OF CASHEL (Final Boss Trial: Champion of Munster)      */
+/* LOCATION 12 — ROCK OF CASHEL (Final Multi-Phase Boss: Cashel Guardian)    */
 /* ========================================================================= */
 function drawCashelRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Textured Golden Vale greenery around the limestone outcrop
+  const cb = s.cashelBoss;
+  const pulse = 0.5 + 0.5 * Math.sin(s.time * 6.0);
+  const isPhase2 = cb.hp <= 3;
+
+  // Emerald Golden Vale grass surrounding the rocky Cashel limestone outcrop
   fillTiledFloor(ctx, 'grass', 0, 0, RPG_W, RPG_H);
 
-  // Grand limestone fortress courtyard with tiled dressed flagstones
+  // Grand ruined limestone cathedral courtyard on the rock outcrop
   drawCobbleWall(ctx, 32, 20, 416, 232, 'limestone', true);
   fillTiledFloor(ctx, 'limestoneFloor', 48, 36, 384, 202);
 
-  // Carved Celtic ring-cross motif in centre of the Royal Courtyard
-  ctx.fillStyle = '#9aa8b5';
-  ctx.fillRect(232, 86, 16, 60);
-  ctx.fillRect(212, 106, 56, 16);
-  ctx.strokeStyle = '#9aa8b5';
+  // Weathered ruined cathedral nave mosaic & Celtic High Cross emblem at center (240, 128)
+  ctx.fillStyle = '#8f9daa';
+  ctx.fillRect(232, 92, 16, 72);
+  ctx.fillRect(208, 118, 64, 16);
+  ctx.strokeStyle = isPhase2 && cb.state !== 'defeated' ? '#c86a5a' : '#8f9daa';
   ctx.lineWidth = 3;
-  ctx.strokeRect(222, 96, 36, 36);
+  ctx.strokeRect(220, 108, 40, 36);
 
-  // Limestone fortress battlements & gateway columns with 6px bottom drop shadows!
+  // 4 Corner Teleport Rune Pads (NW, NE, SW, SE) so pupils can read the Guardian's corners
+  const corners = [
+    { x: 96, y: 74 },
+    { x: 384, y: 74 },
+    { x: 96, y: 178 },
+    { x: 384, y: 178 },
+  ];
+  for (let i = 0; i < corners.length; i++) {
+    const c = corners[i];
+    const isActiveCorner = cb.state !== 'defeated' && cb.state !== 'idle' && cb.cornerIndex === i;
+    ctx.strokeStyle = isActiveCorner
+      ? `rgba(80, 215, 255, ${(0.45 + pulse * 0.35).toFixed(2)})`
+      : 'rgba(130, 150, 170, 0.38)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 16, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Ruined cathedral walls & gateway battlements
   for (const w of s.walls) {
     drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'limestone', w.y < 232);
   }
 
-  // Royal Munster banners along north wall
+  // Ruined Gothic cathedral window arches & Royal Munster banners along north wall
   for (const bx of [96, 172, 308, 384]) {
     ctx.fillStyle = '#122c5c';
     ctx.fillRect(bx - 8, 22, 16, 14);
@@ -1070,73 +1267,177 @@ function drawCashelRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     ctx.fillRect(bx - 4, 26, 8, 6);
   }
 
-  // Dash telegraph red warning lane!
-  const ch = s.champion;
-  if (ch.state === 'dash_telegraph') {
-    const blink = Math.floor(s.time * 18) % 2 === 0;
-    ctx.fillStyle = blink ? 'rgba(232, 52, 40, 0.35)' : 'rgba(248, 204, 40, 0.28)';
-    ctx.fillRect(px(ch.dashX - 16), px(ch.dashStartY), 32, px(ch.dashTargetY - ch.dashStartY));
-    ctx.strokeStyle = '#ff3b30';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(px(ch.dashX - 16), px(ch.dashStartY), 32, px(ch.dashTargetY - ch.dashStartY));
-  }
-
-  // Royal Celtic Champion Boss (4 HP)
-  const cx = px(ch.x);
-  const cy = px(ch.y);
-  const flash = ch.flashTimer > 0 && Math.floor(ch.flashTimer * 20) % 2 === 0;
-  const bowOffset = ch.state === 'bow' ? 4 : 0;
-
-  // Soft oval shadow under Royal Champion
-  drawOvalShadow(ctx, cx, cy + 16, 16, 5);
-
-  // Royal blue & gold Munster cloak
-  ctx.fillStyle = flash ? '#ffffff' : '#121829';
-  ctx.fillRect(cx - 13, cy - 14 + bowOffset, 26, 28 - bowOffset);
-  ctx.fillStyle = flash ? '#fff5b8' : '#1c4d9c';
-  ctx.fillRect(cx - 11, cy - 4 + bowOffset, 22, 16 - bowOffset);
-  // Gold breastplate & belt
-  ctx.fillStyle = '#f8cc28';
-  ctx.fillRect(cx - 6, cy - 2 + bowOffset, 12, 10);
-  // Head & royal golden crown/helm
-  ctx.fillStyle = '#fcd8a8';
-  ctx.fillRect(cx - 6, cy - 12 + bowOffset, 12, 8);
-  ctx.fillStyle = '#f8cc28';
-  ctx.fillRect(cx - 8, cy - 16 + bowOffset, 16, 5);
-  ctx.fillStyle = '#12100e';
-  ctx.fillRect(cx - 4, cy - 9 + bowOffset, 2, 2);
-  ctx.fillRect(cx + 2, cy - 9 + bowOffset, 2, 2);
-
-  // Sparring spear held at side
-  if (ch.state !== 'bow') {
-    ctx.fillStyle = '#7a4f24';
-    ctx.fillRect(cx + 12, cy - 18, 3, 28);
-    ctx.fillStyle = '#ffe066';
-    ctx.fillRect(cx + 11, cy - 22, 5, 6);
-  } else {
-    // Respectful knightly salute banner after winning!
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(cx - 34, cy - 30, 68, 12);
-    ctx.fillStyle = '#f8cc28';
-    ctx.font = 'bold 8px "Courier New", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('WELL FOUGHT!', cx, cy - 24);
-  }
-
-  // Glowing thrown sparring spears (bat back with A!)
-  for (const sp of s.spears) {
-    if (!sp.active) continue;
-    const sx = px(sp.x);
-    const sy = px(sp.y);
-    ctx.fillStyle = sp.reflected ? 'rgba(125, 255, 142, 0.45)' : 'rgba(255, 224, 102, 0.45)';
-    ctx.fillRect(sx - 9, sy - 11, 18, 22);
-    ctx.fillStyle = '#5c360b';
-    ctx.fillRect(sx - 2, sy - 8, 4, 16);
-    ctx.fillStyle = sp.reflected ? '#7dff8e' : '#f8cc28';
-    ctx.fillRect(sx - 4, sp.reflected ? sy - 11 : sy + 4, 8, 7);
+  // Glowing Crystal Switch in open courtyard (strike with A to shatter Guardian's blue barrier!)
+  if (cb.crystal.active && cb.state === 'shielded') {
+    const kx = px(cb.crystal.x);
+    const ky = px(cb.crystal.y);
+    const bob = Math.round(Math.sin(s.time * 6.5) * 2);
+    drawOvalShadow(ctx, kx, ky + 11, 12, 4);
+    // Pulsing cyan target halo
+    ctx.fillStyle = `rgba(74, 232, 255, ${(0.22 + pulse * 0.2).toFixed(2)})`;
+    ctx.fillRect(kx - 15, ky - 15, 30, 30);
+    ctx.strokeStyle = '#7cf5ff';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(kx - 13, ky - 13, 26, 26);
+    // Stone socket base
+    ctx.fillStyle = '#252c36';
+    ctx.fillRect(kx - 9, ky + 2, 18, 8);
+    ctx.fillStyle = '#7d8a96';
+    ctx.fillRect(kx - 7, ky + 3, 14, 5);
+    // Faceted glowing crystal obelisk
+    ctx.fillStyle = '#0d2638';
+    ctx.fillRect(kx - 6, ky - 12 + bob, 12, 16);
+    ctx.fillStyle = '#29c8ff';
+    ctx.fillRect(kx - 4, ky - 10 + bob, 8, 12);
+    ctx.fillStyle = '#c8fbff';
+    ctx.fillRect(kx - 2, ky - 8 + bob, 4, 8);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(sx - 1, sp.reflected ? sy - 9 : sy + 6, 2, 4);
+    ctx.fillRect(kx - 1, ky - 7 + bob, 2, 4);
+    // Crisp Hi-DPI "CRYSTAL" tag underneath
+    drawCrispLabelBox(ctx, kx, ky + 17, 'CRYSTAL', {
+      fontSize: 14,
+      textColor: '#ffffff',
+      borderColor: '#5ef2ff',
+      padX: 8,
+      padY: 4,
+    });
+  }
+
+  // Telegraph sightlines for The Cashel Guardian's 3-way stone shard spread!
+  if (cb.state === 'shielded' && cb.telegraphTimer > 0) {
+    const blink = Math.floor(s.time * 18) % 2 === 0;
+    ctx.save();
+    ctx.strokeStyle = blink ? 'rgba(255, 224, 102, 0.85)' : 'rgba(255, 92, 64, 0.72)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    for (const offset of [-0.34, 0, 0.34]) {
+      const ang = cb.telegraphAngle + offset;
+      ctx.beginPath();
+      ctx.moveTo(cb.x, cb.y);
+      ctx.lineTo(cb.x + Math.cos(ang) * 95, cb.y + Math.sin(ang) * 95);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Phase 2 Patrolling Stone Minion!
+  if (cb.minion.active && cb.state !== 'defeated') {
+    const mx = px(cb.minion.x);
+    const my = px(cb.minion.y);
+    const stunned = cb.minion.stunTimer > 0;
+    const bob = stunned ? 0 : Math.floor(s.time * 9) % 2;
+    drawOvalShadow(ctx, mx, my + 12, 10, 4);
+    ctx.fillStyle = '#181c22';
+    ctx.fillRect(mx - 10, my - 10 + bob, 20, 20);
+    ctx.fillStyle = stunned ? '#a8a28c' : '#6c7782';
+    ctx.fillRect(mx - 8, my - 8 + bob, 16, 16);
+    ctx.fillStyle = '#9aa8b5';
+    ctx.fillRect(mx - 6, my - 7 + bob, 12, 5);
+    // Glowing orange eyes (yellow when briefly bonked)
+    ctx.fillStyle = stunned ? '#ffe047' : '#ff6b2b';
+    ctx.fillRect(mx - 5, my - 3 + bob, 3, 3);
+    ctx.fillRect(mx + 2, my - 3 + bob, 3, 3);
+    if (stunned) {
+      const a = s.time * 8;
+      ctx.fillStyle = '#ffe047';
+      ctx.fillRect(px(mx + Math.cos(a) * 8) - 2, my - 14, 4, 4);
+      ctx.fillRect(px(mx + Math.cos(a + Math.PI) * 8) - 2, my - 14, 4, 4);
+    }
+  }
+
+  // The Cashel Guardian (6-HP Final Boss)
+  if (cb.state !== 'defeated') {
+    const gx = px(cb.x);
+    const gy = px(cb.y);
+    const hover = cb.state === 'stunned' ? 0 : Math.round(Math.sin(s.time * 4.2) * 2);
+    const hitFlash = cb.flashTimer > 0 && Math.floor(cb.flashTimer * 22) % 2 === 0;
+    const yellowStun = cb.state === 'stunned' && Math.floor(s.time * 12) % 2 === 0;
+
+    // Teleport arrival shimmer ring
+    if (cb.teleportFlash > 0) {
+      ctx.strokeStyle = `rgba(110, 232, 255, ${(cb.teleportFlash * 2).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 24 + (0.4 - cb.teleportFlash) * 30, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    drawOvalShadow(ctx, gx, gy + 17, 17, 5);
+
+    // Ancient Cathedral Guardian stone-armour cloak & mitre/crown silhouette
+    ctx.fillStyle = hitFlash ? '#ffffff' : yellowStun ? '#ffe047' : '#161b26';
+    ctx.fillRect(gx - 14, gy - 16 + hover, 28, 30);
+    ctx.fillStyle = hitFlash
+      ? '#fff5b8'
+      : yellowStun
+        ? '#fff282'
+        : isPhase2
+          ? '#3b244d'
+          : '#253c66';
+    ctx.fillRect(gx - 12, gy - 10 + hover, 24, 22);
+    // Carved limestone shoulder pauldrons & golden High Cross chest crest
+    ctx.fillStyle = yellowStun ? '#f8cc28' : '#96a5b4';
+    ctx.fillRect(gx - 13, gy - 10 + hover, 6, 8);
+    ctx.fillRect(gx + 7, gy - 10 + hover, 6, 8);
+    ctx.fillStyle = '#f8cc28';
+    ctx.fillRect(gx - 2, gy - 6 + hover, 4, 12);
+    ctx.fillRect(gx - 6, gy - 3 + hover, 12, 3);
+    // Stone helm & glowing arcane eyes
+    ctx.fillStyle = yellowStun ? '#fff5b8' : '#b7c4d0';
+    ctx.fillRect(gx - 7, gy - 16 + hover, 14, 9);
+    ctx.fillStyle = '#f8cc28';
+    ctx.fillRect(gx - 8, gy - 20 + hover, 16, 4);
+    ctx.fillStyle = cb.state === 'stunned' ? '#1a1408' : isPhase2 ? '#ff5740' : '#64e8ff';
+    ctx.fillRect(gx - 4, gy - 13 + hover, 3, 3);
+    ctx.fillRect(gx + 1, gy - 13 + hover, 3, 3);
+
+    // Glowing Blue Barrier when shielded or idle!
+    if (cb.state === 'shielded' || cb.state === 'idle') {
+      ctx.save();
+      ctx.fillStyle = `rgba(48, 178, 255, ${(0.16 + pulse * 0.1).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(gx, gy - 2 + hover, 23, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isPhase2 ? '#76d8ff' : '#40c8ff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(gx, gy - 2 + hover, 23, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(gx, gy - 2 + hover, 20, s.time * 2, s.time * 2 + 1.4);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Circling yellow dizzy stars when Barrier is shattered (STUNNED for 3s!)
+    if (cb.state === 'stunned') {
+      for (let i = 0; i < 3; i++) {
+        const ang = s.time * 7 + (i * Math.PI * 2) / 3;
+        const sx = px(gx + Math.cos(ang) * 16);
+        const sy = px(gy - 24 + Math.sin(ang) * 5);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(sx - 3, sy - 3, 7, 7);
+        ctx.fillStyle = i % 2 === 0 ? '#ffe047' : '#ffffff';
+        ctx.fillRect(sx - 2, sy - 2, 5, 5);
+      }
+    }
+  }
+
+  // 3-Way Stone Shard Projectiles
+  for (const sh of cb.shards) {
+    if (!sh.active) continue;
+    const sx = px(sh.x);
+    const sy = px(sh.y);
+    ctx.fillStyle = 'rgba(92, 214, 255, 0.35)';
+    ctx.fillRect(sx - 6, sy - 6, 12, 12);
+    ctx.fillStyle = '#1b2029';
+    ctx.fillRect(sx - 5, sy - 5, 10, 10);
+    ctx.fillStyle = isPhase2 ? '#ff8b52' : '#9eb0c2';
+    ctx.fillRect(sx - 3, sy - 3, 6, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(sx - 1, sy - 1, 2, 2);
   }
 }
 
@@ -1274,15 +1575,13 @@ export function drawCarriedFlame(
 }
 
 function drawCounterBadge(ctx: CanvasRenderingContext2D, text: string) {
-  const w = Math.max(76, text.length * 6 + 14);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-  ctx.fillRect(8, 6, w, 16);
-  ctx.strokeStyle = '#f8cc28';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(8.5, 6.5, w - 1, 15);
-  ctx.fillStyle = '#fff5b8';
-  ctx.font = 'bold 8px "Courier New", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 8 + w / 2, 14.5);
+  drawCrispLabelBox(ctx, 8, 6, text, {
+    fontSize: 15,
+    align: 'left',
+    baseline: 'top',
+    textColor: '#ffe875',
+    borderColor: '#f8cc28',
+    padX: 10,
+    padY: 5,
+  });
 }

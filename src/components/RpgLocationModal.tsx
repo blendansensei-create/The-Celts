@@ -23,6 +23,7 @@ import {
   getRpgLocation,
 } from './rpg/rpgData';
 import {
+  DunFortState,
   FacingDir,
   MirrorPedestal,
   PressurePlate,
@@ -31,9 +32,11 @@ import {
   renderRpgFrame,
 } from './rpg/rpgRenderer';
 import {
+  createCashelBossSeed,
   createDruidsGateSeed,
   createExtendedRoomSeed,
   createTaraGauntletSeed,
+  createUisneachRelaySeed,
   getExtendedPrompt,
   handleExtendedPreSwingAction,
   handleExtendedSwingCombat,
@@ -41,6 +44,7 @@ import {
   tryPushDruidsGateBlock,
 } from './rpg/rpgEngineExt';
 import { RelicPixelIcon } from './rpg/RelicArtwork';
+import { getRpgBackingScale } from './rpg/crispCanvasText';
 import {
   playRetroBeacon,
   playRetroBonk,
@@ -48,6 +52,7 @@ import {
   playRetroBump,
   playRetroHurt,
   playRetroMirrorTurn,
+  playRetroSplash,
   playRetroStageClear,
   playRetroStart,
   playRetroSwing,
@@ -128,6 +133,18 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
   const ext = createExtendedRoomSeed(locationId);
   const druidsGate = createDruidsGateSeed();
   const taraGauntlet = createTaraGauntletSeed();
+  const uisneachRelay = createUisneachRelaySeed();
+  const cashelBoss = createCashelBossSeed();
+  let dunFort: DunFortState = {
+    levers: [],
+    gateOpen: false,
+    gateProgress: 0,
+    galePhase: 'calm',
+    galeTimer: 5.0,
+    sheltered: true,
+    shelterWalls: [],
+    boars: [],
+  };
 
   if (locationId === 'newgrange') {
     basePlayer.x = 232;
@@ -183,33 +200,53 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
       ...standingStones,
     ];
   } else if (locationId === 'dun') {
-    // Location 7: Dún Aonghasa Clifftop Ringfort Maze
-    basePlayer.x = 76;
-    basePlayer.y = 172;
-    basePlayer.facing = 'right';
+    // Location 7: Dún Aonghasa — Semi-Circular Cliff Fort, 2 Signal Levers, Locked Stone Gate & Atlantic Gale!
+    basePlayer.x = 232;
+    basePlayer.y = 192;
+    basePlayer.facing = 'up';
+    const shelterWalls: Rect[] = [
+      // Concentric curved dry-stone walls creating narrow sheltered pockets (44px+ lanes between them)
+      { x: 96, y: 112, w: 62, h: 14 },
+      { x: 322, y: 112, w: 62, h: 14 },
+      { x: 204, y: 126, w: 72, h: 14 },
+      { x: 96, y: 170, w: 62, h: 14 },
+      { x: 322, y: 170, w: 62, h: 14 },
+      { x: 204, y: 170, w: 72, h: 14 },
+    ];
     walls = [
-      { x: 0, y: 0, w: 480, h: 32 }, // North rim
-      { x: 0, y: 32, w: 42, h: 238 }, // West cliff drop
-      { x: 448, y: 32, w: 32, h: 238 }, // East fort rim
-      { x: 42, y: 228, w: 406, h: 42 }, // South cliff drop
-      // Chevaux-de-frise jagged stone maze walls (generous 38px+ lanes!)
-      { x: 136, y: 136, w: 16, h: 92 },
-      { x: 136, y: 32, w: 16, h: 64 },
-      { x: 228, y: 74, w: 16, h: 112 },
-      { x: 244, y: 120, w: 80, h: 16 },
-      { x: 344, y: 32, w: 16, h: 116 },
-      { x: 316, y: 174, w: 88, h: 16 },
+      // Semi-circular outer dry-stone fort rim (NO south wall — sheer Atlantic cliff drop at y = 224!)
+      { x: 140, y: 20, w: 200, h: 16 },
+      { x: 66, y: 28, w: 80, h: 14 },
+      { x: 38, y: 38, w: 34, h: 14 },
+      { x: 334, y: 28, w: 80, h: 14 },
+      { x: 408, y: 38, w: 34, h: 14 },
+      { x: 34, y: 50, w: 14, h: 174 },
+      { x: 432, y: 50, w: 14, h: 174 },
+      // Inner Fort Apex Relic Vault walls (Locked Stone Gate sits in gap x: 222..258, y: 76..88)
+      { x: 184, y: 36, w: 14, h: 52 },
+      { x: 282, y: 36, w: 14, h: 52 },
+      { x: 198, y: 76, w: 24, h: 12 },
+      { x: 258, y: 76, w: 24, h: 12 },
+      ...shelterWalls,
     ];
-    plates = [
-      { id: 1, x: 74, y: 52, w: 22, h: 22, beaconX: 38, beaconY: 58, lit: false },
-      { id: 2, x: 274, y: 54, w: 22, h: 22, beaconX: 284, beaconY: 22, lit: false },
-      { id: 3, x: 398, y: 194, w: 22, h: 22, beaconX: 408, beaconY: 232, lit: false },
-    ];
-    gusts = [
-      { x: 162, y: 98, w: 54, h: 26, vx: 38, vy: 0, minX: 154, maxX: 224, pushX: -88, pushY: 0 },
-      { x: 260, y: 146, w: 58, h: 24, vx: -42, vy: 0, minX: 248, maxX: 340, pushX: -90, pushY: 0 },
-      { x: 368, y: 70, w: 62, h: 28, vx: 36, vy: 0, minX: 362, maxX: 444, pushX: 0, pushY: 88 },
-    ];
+    dunFort = {
+      levers: [
+        { id: 1, x: 68, y: 66, pulled: false, label: 'WEST LEVER' },
+        { id: 2, x: 412, y: 66, pulled: false, label: 'EAST LEVER' },
+      ],
+      gateOpen: false,
+      gateProgress: 0,
+      galePhase: 'calm',
+      galeTimer: 5.0,
+      sheltered: true,
+      shelterWalls,
+      boars: [
+        { id: 1, x: 96, y: 86, w: 22, h: 15, vx: 48, minX: 64, maxX: 174, stunTimer: 0 },
+        { id: 2, x: 362, y: 86, w: 22, h: 15, vx: -48, minX: 306, maxX: 416, stunTimer: 0 },
+      ],
+    };
+    plates = [];
+    gusts = [];
   } else {
     basePlayer.x = ext.playerX;
     basePlayer.y = ext.playerY;
@@ -269,19 +306,23 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
     sliotar: null,
     plates,
     gusts,
-    collectibles: ext.collectibles,
+    dunFort,
+    collectibles: locationId === 'dun' ? [] : ext.collectibles,
     hearthLit: false,
     braziers: ext.braziers,
     nextBrazierIndex: 0,
     carryingFlame: false,
     emberGusts: ext.emberGusts,
+    uisneachRelay,
     rathcroghanActive: false,
     runeSwitches: ext.runeSwitches,
     guardian: ext.guardian,
     boars: ext.boars,
     rollingRocks: ext.rollingRocks,
     croaghQuizDone: false,
+    croaghGateProgress: 0,
     cashelActive: false,
+    cashelBoss,
     champion: ext.champion,
     spears: ext.spears,
   };
@@ -349,7 +390,10 @@ export function RpgLocationModal({
   const [resetBanner, setResetBanner] = useState(false);
   const [actionLabel, setActionLabel] = useState('SWING');
   const [floatingPrompt, setFloatingPrompt] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [backingScale, setBackingScale] = useState<number>(() => getRpgBackingScale());
+  const [canvasBox, setCanvasBox] = useState<{ w: number; h: number } | null>(null);
 
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const resetRoomTimerRef = useRef<number | null>(null);
@@ -388,6 +432,33 @@ export function RpgLocationModal({
   useEffect(() => {
     relicOpenRef.current = relicCardOpen;
   }, [relicCardOpen]);
+
+  // Keep the 2D RPG canvas strictly 16:9 (zero horizontal/vertical stretching!) and Hi-DPI crisp
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const ratio = RPG_W / RPG_H;
+      let w = rect.width;
+      let h = w / ratio;
+      if (h > rect.height) {
+        h = rect.height;
+        w = h * ratio;
+      }
+      setCanvasBox({ w: Math.floor(w), h: Math.floor(h) });
+      setBackingScale(getRpgBackingScale());
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
 
   const showNotice = useCallback((msg: string) => {
     setNoticeText(msg);
@@ -466,22 +537,29 @@ export function RpgLocationModal({
           playRetroTorc(mutedRef.current);
           setCroaghQuizIdx(croaghQuizIdx + 1);
         } else {
-          // Answered all 3 correctly! Spawn Lughnasadh Spear Relic
+          // Answered all 3 riddles correctly! Open the Summit Gate & spawn Lughnasadh Spear inside the chapel
           setCroaghQuizIdx(null);
           const s = stateRef.current;
           s.croaghQuizDone = true;
           if (!s.relicDrop.spawned) {
-            s.relicDrop = { x: 240, y: 74, spawned: true, collected: false };
+            s.relicDrop = { x: 240, y: 44, spawned: true, collected: false };
+            s.screenShake = 0.22;
+            playStoneGrind(mutedRef.current);
             playRetroStageClear(mutedRef.current);
-            spawnSmoke(240, 74, '#ffe066', 22, 90);
+            spawnSmoke(240, 68, '#d4b26a', 14, 64);
+            spawnSmoke(240, 44, '#ffe066', 22, 90);
+            showNotice('SUMMIT GATE OPENED! CLAIM THE LUGHNASADH SPEAR!');
           }
         }
       } else {
-        setQuizFeedback('WRONG ANSWER! -1 HEART — REMEMBER THE TRAIL TABLETS!');
+        // Wrong answer costs 1 heart and closes the gate/trial so pupils must read the 3 Trail Tablets!
+        setCroaghQuizIdx(null);
+        setQuizFeedback(null);
         damagePlayer(true);
+        showNotice('WRONG ANSWER! -1 HEART — GATE STAYS SEALED! READ ALL 3 TABLETS!');
       }
     },
-    [croaghQuizIdx, damagePlayer, spawnSmoke]
+    [croaghQuizIdx, damagePlayer, showNotice, spawnSmoke]
   );
 
   const handleActionPress = useCallback(() => {
@@ -540,7 +618,32 @@ export function RpgLocationModal({
       }
     }
 
-    // 4b. Pre-swing puzzle actions for Locations 1-3 & 8-10 (hearth, Ogham stones, Lia Fáil, Catstone, Braziers, Altar)
+    // 4a. Location 7 (Dún Aonghasa): Pull either of the 2 Cliffside Signal Levers!
+    if (s.locationId === 'dun' && !s.dunFort.gateOpen) {
+      for (const lv of s.dunFort.levers) {
+        if (!lv.pulled && Math.hypot(pcx - lv.x, pcy - lv.y) <= 36) {
+          lv.pulled = true;
+          playStoneGrind(mutedRef.current);
+          playRetroBeacon(mutedRef.current);
+          spawnSmoke(lv.x, lv.y - 4, '#7dff8e', 12, 62);
+          const pulledCount = s.dunFort.levers.filter((item) => item.pulled).length;
+          if (pulledCount >= s.dunFort.levers.length) {
+            s.dunFort.gateOpen = true;
+            s.screenShake = 0.26;
+            playRetroStageClear(mutedRef.current);
+            spawnSmoke(240, 82, '#c8d6e5', 16, 72);
+            spawnSmoke(240, 56, '#7dff8e', 18, 84);
+            s.relicDrop = { x: 240, y: 56, spawned: true, collected: false };
+            showNotice('BOTH LEVERS PULLED! THE INNER STONE GATE OPENS!');
+          } else {
+            showNotice(`${lv.label} PULLED (1/2) — PULL THE OPPOSITE CORNER LEVER!`);
+          }
+          return;
+        }
+      }
+    }
+
+    // 4b. Pre-swing puzzle actions for Locations 1-3 & 8-10 (hearth, Ogham stones, Lia Fáil, Bealtaine Braziers, Altar)
     const extHooks = {
       muted: mutedRef.current,
       spawnSmoke,
@@ -650,6 +753,19 @@ export function RpgLocationModal({
       }
     }
 
+    // Location 7: Bonk patrolling coastal boars to stun them for 3.5s!
+    if (s.locationId === 'dun') {
+      for (const boar of s.dunFort.boars) {
+        const bcx = boar.x + boar.w / 2;
+        const bcy = boar.y + boar.h / 2;
+        if (Math.hypot(pcx - bcx, pcy - bcy) <= 44) {
+          boar.stunTimer = 3.5;
+          playRetroBonk(mutedRef.current);
+          spawnSmoke(bcx, bcy - 4, '#ffe066', 9, 55);
+        }
+      }
+    }
+
     // Locations 9, 10, 12 combat swing hits (Otherworld Guardian, Wild Boars, Royal Champion's thrown spears)
     handleExtendedSwingCombat(s, pcx, pcy, extHooks);
   }, [damagePlayer, showNotice, spawnSmoke]);
@@ -716,11 +832,20 @@ export function RpgLocationModal({
       if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
         solidObstacles.push({ x: s.hound.x - 15, y: s.hound.y - 11, w: 30, h: 22 });
       }
+      if (s.locationId === 'dun' && !s.dunFort.gateOpen) {
+        solidObstacles.push({ x: 222, y: 76, w: 36, h: 12 }); // Locked Stone Gate at inner fort apex
+      }
       if (s.locationId === 'rathcroghan' && s.rathcroghanActive && !s.guardian.defeated) {
         solidObstacles.push({ x: 200, y: 184, w: 80, h: 10 });
       }
-      if (s.locationId === 'cashel' && s.cashelActive && s.champion.state !== 'bow') {
-        solidObstacles.push({ x: 198, y: 184, w: 84, h: 10 });
+      if (s.locationId === 'croagh' && !s.croaghQuizDone) {
+        solidObstacles.push({ x: 222, y: 64, w: 36, h: 10 }); // Sealed Summit Gate
+      }
+      if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
+        solidObstacles.push({ x: s.cashelBoss.x - 14, y: s.cashelBoss.y - 14, w: 28, h: 28 });
+        if (s.cashelActive) {
+          solidObstacles.push({ x: 196, y: 196, w: 88, h: 10 }); // Seals cathedral courtyard during boss fight
+        }
       }
 
       let pushedBlockDir: FacingDir | null = null;
@@ -1154,40 +1279,81 @@ export function RpgLocationModal({
           }
         }
 
-        // 4. Location 7 — Dún Aonghasa: Wind Gusts & 3 Beacon Pressure Plates
+        // 4. Location 7 — Dún Aonghasa: 5s/1.5s/3s Atlantic Gale Cycle, Wall Shelter, Cliff Drop & Coastal Boars
         if (s.locationId === 'dun') {
-          for (const g of s.gusts) {
-            g.x += g.vx * dt;
-            if (g.x < g.minX) {
-              g.x = g.minX;
-              g.vx = Math.abs(g.vx);
-            } else if (g.x + g.w > g.maxX) {
-              g.x = g.maxX - g.w;
-              g.vx = -Math.abs(g.vx);
-            }
-            if (overlaps(p.x, p.y, p.w, p.h, g.x, g.y, g.w, g.h)) {
-              movePlayerWithWalls(g.pushX * dt, g.pushY * dt, dt);
-              if (windSfxCooldownRef.current <= 0) {
-                playRetroWind(mutedRef.current);
-                windSfxCooldownRef.current = 0.45;
-              }
+          const dun = s.dunFort;
+          if (dun.gateOpen && dun.gateProgress < 1) {
+            dun.gateProgress = Math.min(1, dun.gateProgress + dt * 1.5);
+          }
+
+          // Cycle Atlantic Gale: 5.0s calm -> 1.5s telegraph -> 3.0s fierce gale pushing toward sheer south cliff
+          dun.galeTimer -= dt;
+          if (dun.galeTimer <= 0) {
+            if (dun.galePhase === 'calm') {
+              dun.galePhase = 'telegraph';
+              dun.galeTimer = 1.5;
+              playRetroWind(mutedRef.current);
+              windSfxCooldownRef.current = 0.65;
+            } else if (dun.galePhase === 'telegraph') {
+              dun.galePhase = 'gale';
+              dun.galeTimer = 3.0;
+              playRetroWind(mutedRef.current);
+              windSfxCooldownRef.current = 0.55;
+            } else {
+              dun.galePhase = 'calm';
+              dun.galeTimer = 5.0;
             }
           }
 
-          let allLit = true;
-          for (const pl of s.plates) {
-            if (!pl.lit && overlaps(p.x, p.y, p.w, p.h, pl.x, pl.y, pl.w, pl.h)) {
-              pl.lit = true;
-              playRetroBeacon(mutedRef.current);
-              spawnSmoke(pl.beaconX, pl.beaconY - 6, '#f8cc28', 12, 60);
+          // Check if player is tucked cleanly behind (south leeward side of) any concentric shelter or fort stone wall
+          dun.sheltered = s.walls.some(
+            (w) =>
+              pcx >= w.x - 3 &&
+              pcx <= w.x + w.w + 3 &&
+              w.y + w.h <= p.y + 4 &&
+              p.y - (w.y + w.h) <= 30
+          );
+
+          // During the 3s Atlantic Gale, howl and push unsheltered players steadily toward the sheer cliff edge!
+          if (dun.galePhase === 'gale') {
+            if (windSfxCooldownRef.current <= 0) {
+              playRetroWind(mutedRef.current);
+              windSfxCooldownRef.current = 0.55;
             }
-            if (!pl.lit) allLit = false;
+            if (!dun.sheltered) {
+              movePlayerWithWalls(0, 128 * dt, dt);
+            }
           }
 
-          if (allLit && !s.relicDrop.spawned) {
-            s.relicDrop = { x: 240, y: 158, spawned: true, collected: false };
-            playRetroStageClear(mutedRef.current);
-            spawnSmoke(240, 158, '#7dff8e', 20, 88);
+          // Sheer Atlantic cliff drop-off along y = 228: splash, lose 1 heart, respawn at safe entrance!
+          if (p.y + p.h > 228) {
+            playRetroSplash(mutedRef.current);
+            spawnSmoke(p.x + p.w / 2, 234, '#e6faff', 14, 72);
+            spawnSmoke(p.x + p.w / 2, 236, '#5cd6ff', 10, 58);
+            p.x = 232;
+            p.y = 192;
+            p.facing = 'up';
+            damagePlayer(true);
+            showNotice('BLOWN OFF THE CLIFF! HIDE BEHIND A STONE WALL!');
+          }
+
+          // Step the 2 patrolling coastal boars guarding the outer wall passages
+          for (const boar of dun.boars) {
+            if (boar.stunTimer > 0) {
+              boar.stunTimer = Math.max(0, boar.stunTimer - dt);
+              continue;
+            }
+            boar.x += boar.vx * dt;
+            if (boar.x < boar.minX) {
+              boar.x = boar.minX;
+              boar.vx = Math.abs(boar.vx);
+            } else if (boar.x + boar.w > boar.maxX) {
+              boar.x = boar.maxX - boar.w;
+              boar.vx = -Math.abs(boar.vx);
+            }
+            if (overlaps(p.x + 2, p.y + 2, p.w - 4, p.h - 4, boar.x, boar.y, boar.w, boar.h)) {
+              damagePlayer();
+            }
           }
         }
 
@@ -1269,6 +1435,19 @@ export function RpgLocationModal({
           ) {
             prompt = { x: s.hound.x, y: s.hound.y - 22, text: 'A: STRIKE!' };
             nextBtnLabel = 'STRIKE!';
+          }
+        }
+
+        if (!prompt && s.locationId === 'dun') {
+          nextBtnLabel = 'BONK';
+          if (!s.dunFort.gateOpen) {
+            for (const lv of s.dunFort.levers) {
+              if (!lv.pulled && Math.hypot(pcx - lv.x, pcy - lv.y) <= 36) {
+                prompt = { x: lv.x, y: lv.y - 16, text: 'A: PULL LEVER' };
+                nextBtnLabel = 'PULL';
+                break;
+              }
+            }
           }
         }
 
@@ -1442,25 +1621,35 @@ export function RpgLocationModal({
           {locMeta.objectiveHint}
         </div>
 
-        {/* 16:9 Pixelated Top-Down RPG Canvas Viewport */}
-        <div className="relative flex-1 min-h-0 w-full flex items-center justify-center bg-[#080d1a] overflow-hidden">
-          <div className="relative aspect-[16/9] w-full max-h-[calc(90vh-92px)] max-w-[calc((90vh-92px)*16/9)]">
+        {/* 16:9 Hi-DPI Top-Down RPG Canvas Viewport (strict 16:9 fit — zero horizontal squishing!) */}
+        <div
+          ref={viewportRef}
+          className="relative flex-1 min-h-0 w-full flex items-center justify-center bg-[#080d1a] overflow-hidden"
+        >
+          <div
+            className="relative shrink-0"
+            style={
+              canvasBox
+                ? { width: `${canvasBox.w}px`, height: `${canvasBox.h}px` }
+                : { aspectRatio: '16 / 9', width: '100%', maxHeight: '100%' }
+            }
+          >
             <canvas
               ref={canvasRef}
-              width={RPG_W}
-              height={RPG_H}
-              style={{ imageRendering: 'pixelated' }}
-              className="block w-full h-full"
+              width={RPG_W * backingScale}
+              height={RPG_H * backingScale}
+              className="block w-full h-full object-contain"
             />
 
             {/* Razor-sharp, unblurred floating DOM action prompt aligned directly above NPC / tablet / target */}
             {floatingPrompt && !activeDialogue && !relicCardOpen && croaghQuizIdx === null && (
               <div
-                className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full px-2 py-0.5 bg-[#000000]/92 border-2 border-[#f8cc28] text-[#fff6c4] text-[10px] sm:text-xs font-bold uppercase tracking-[0.06em] whitespace-nowrap"
+                className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full px-2.5 py-1 bg-[#070a10]/95 border-2 border-[#f8cc28] text-[#ffffff] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] whitespace-nowrap"
                 style={{
                   left: `${Math.max(12, Math.min(88, (floatingPrompt.x / RPG_W) * 100))}%`,
                   top: `${Math.max(9, ((floatingPrompt.y - 6) / RPG_H) * 100)}%`,
                   boxShadow: '2px 2px 0 #000000',
+                  textShadow: '1px 1px 0 #000000',
                 }}
               >
                 {floatingPrompt.text}

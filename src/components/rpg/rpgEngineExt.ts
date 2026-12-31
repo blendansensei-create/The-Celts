@@ -1,5 +1,6 @@
 import { LOCATION_INTERACTABLES, Rect, RPG_H, RPG_W, RpgLocationId } from './rpgData';
 import type {
+  CashelBossState,
   CollectibleItem,
   CompassBrazier,
   DruidsGatePuzzle,
@@ -13,6 +14,7 @@ import type {
   SokobanBlock,
   TaraGauntlet,
   ThrownSpear,
+  UisneachRelayState,
   WildBoar,
 } from './rpgRenderer';
 import {
@@ -241,6 +243,89 @@ export function createTaraGauntletSeed(): TaraGauntlet {
   };
 }
 
+/** Location 8 (Hill of Uisneach): 20-Second Timed Bealtaine Torch Relay state */
+export function createUisneachRelaySeed(): UisneachRelayState {
+  return {
+    relayActive: false,
+    relayTimer: 20.0,
+    maxTime: 20.0,
+    firePitLit: false,
+  };
+}
+
+const CASHEL_CORNERS: Array<{ x: number; y: number }> = [
+  { x: 96, y: 74 },
+  { x: 384, y: 74 },
+  { x: 96, y: 178 },
+  { x: 384, y: 178 },
+];
+
+const CASHEL_CRYSTAL_SPOTS: Array<{ x: number; y: number }> = [
+  { x: 240, y: 128 },
+  { x: 168, y: 98 },
+  { x: 312, y: 98 },
+  { x: 168, y: 158 },
+  { x: 312, y: 158 },
+  { x: 240, y: 82 },
+];
+
+/** Location 12 (Rock of Cashel): 6-HP Multi-Phase Cashel Guardian boss state */
+export function createCashelBossSeed(): CashelBossState {
+  return {
+    x: 240,
+    y: 82,
+    hp: 6,
+    maxHp: 6,
+    cornerIndex: 0,
+    state: 'idle',
+    teleportTimer: 3.4,
+    fireTimer: 1.25,
+    telegraphTimer: 0,
+    telegraphAngle: Math.PI / 2,
+    stunTimer: 0,
+    hitThisStun: false,
+    flashTimer: 0,
+    teleportFlash: 0,
+    crystal: { x: 240, y: 128, active: false },
+    shards: [],
+    minion: { active: false, x: 240, y: 128, vx: 44, vy: 28, stunTimer: 0 },
+  };
+}
+
+function teleportCashelGuardian(
+  cb: CashelBossState,
+  pcx: number,
+  pcy: number,
+  hooks: ExtendedActionHooks
+) {
+  const isPhase2 = cb.hp <= 3;
+  hooks.spawnSmoke(cb.x, cb.y, '#64e8ff', 10, 62);
+  // Pick a different corner from the current one
+  const candidates = [0, 1, 2, 3].filter((idx) => idx !== cb.cornerIndex);
+  const nextCorner = candidates[Math.floor(Math.random() * candidates.length)];
+  cb.cornerIndex = nextCorner;
+  cb.x = CASHEL_CORNERS[nextCorner].x;
+  cb.y = CASHEL_CORNERS[nextCorner].y;
+  cb.state = 'shielded';
+  cb.teleportFlash = 0.4;
+  cb.teleportTimer = isPhase2 ? 3.2 : 3.9;
+  cb.fireTimer = isPhase2 ? 0.75 : 1.0;
+  cb.telegraphTimer = 0;
+  cb.hitThisStun = false;
+
+  // Spawn a glowing Crystal Switch in a random open spot away from the Guardian & player
+  const openSpots = CASHEL_CRYSTAL_SPOTS.filter(
+    (sp) => Math.hypot(sp.x - cb.x, sp.y - cb.y) > 75 && Math.hypot(sp.x - pcx, sp.y - pcy) > 36
+  );
+  const pool = openSpots.length > 0 ? openSpots : CASHEL_CRYSTAL_SPOTS;
+  const spot = pool[Math.floor(Math.random() * pool.length)];
+  cb.crystal = { x: spot.x, y: spot.y, active: true };
+
+  hooks.spawnSmoke(cb.x, cb.y, '#64e8ff', 12, 68);
+  hooks.spawnSmoke(spot.x, spot.y, '#7cf5ff', 8, 52);
+  playRetroBeacon(hooks.muted);
+}
+
 export function createExtendedRoomSeed(locationId: RpgLocationId): ExtendedRoomSeed {
   let playerX = 232;
   let playerY = 216;
@@ -324,24 +409,32 @@ export function createExtendedRoomSeed(locationId: RpgLocationId): ExtendedRoomS
     collectibles = [];
   } else if (locationId === 'uisneach') {
     playerX = 232;
-    playerY = 174;
+    playerY = 216;
     walls = [
       { x: 0, y: 0, w: 480, h: 32 },
       { x: 0, y: 32, w: 42, h: 238 },
       { x: 438, y: 32, w: 42, h: 238 },
       { x: 42, y: 242, w: 396, h: 28 },
-      { x: 222, y: 118, w: 36, h: 28 }, // Central Catstone
+      { x: 218, y: 96, w: 44, h: 28 }, // Massive Cat Stone (Aill na Míreann)
+      { x: 224, y: 136, w: 32, h: 24 }, // Central Bealtaine Fire Pit
+      // 4 hilltop rock outcrops framing the four provincial sprint lanes
+      { x: 158, y: 96, w: 20, h: 20 },
+      { x: 302, y: 96, w: 20, h: 20 },
+      { x: 158, y: 154, w: 20, h: 20 },
+      { x: 302, y: 154, w: 20, h: 20 },
     ];
+    // ZERO floating collectibles in Location 8 — must complete the 20s Bealtaine Torch Relay!
+    collectibles = [];
     braziers = [
-      { id: 'N', order: 0, province: 'ULSTER', x: 240, y: 54, lit: false },
-      { id: 'E', order: 1, province: 'LEINSTER', x: 396, y: 132, lit: false },
-      { id: 'S', order: 2, province: 'MUNSTER', x: 240, y: 214, lit: false },
-      { id: 'W', order: 3, province: 'CONNACHT', x: 84, y: 132, lit: false },
+      { id: 'N', order: 0, province: 'ULSTER', x: 96, y: 66, lit: false },
+      { id: 'E', order: 1, province: 'LEINSTER', x: 384, y: 66, lit: false },
+      { id: 'W', order: 2, province: 'CONNACHT', x: 96, y: 196, lit: false },
+      { id: 'S', order: 3, province: 'MUNSTER', x: 384, y: 196, lit: false },
     ];
     emberGusts = [
-      { x: 158, y: 84, r: 9, vx: 42, vy: 26, minX: 112, maxX: 368, minY: 66, maxY: 112 },
-      { x: 322, y: 162, r: 9, vx: -44, vy: -22, minX: 116, maxX: 364, minY: 148, maxY: 194 },
-      { x: 144, y: 132, r: 8, vx: 0, vy: 46, minX: 132, maxX: 170, minY: 74, maxY: 186 },
+      { x: 170, y: 68, r: 8, vx: 66, vy: 0, minX: 132, maxX: 348, minY: 68, maxY: 68 },
+      { x: 118, y: 112, r: 8, vx: 0, vy: 58, minX: 118, maxX: 118, minY: 92, maxY: 172 },
+      { x: 362, y: 152, r: 8, vx: 0, vy: -58, minX: 362, maxX: 362, minY: 92, maxY: 172 },
     ];
   } else if (locationId === 'rathcroghan') {
     playerX = 232;
@@ -389,20 +482,35 @@ export function createExtendedRoomSeed(locationId: RpgLocationId): ExtendedRoomS
     ];
   } else if (locationId === 'croagh') {
     playerX = 232;
-    playerY = 216;
+    playerY = 230;
     walls = [
-      { x: 0, y: 0, w: 480, h: 34 },
-      { x: 0, y: 34, w: 42, h: 236 },
-      { x: 438, y: 34, w: 42, h: 236 },
-      { x: 42, y: 246, w: 396, h: 24 },
-      // Switchback rocky mountain cliffs (wide 56px ramps on East then West!)
-      { x: 42, y: 168, w: 338, h: 14 }, // Lower cliff wall (ramp up on right x: 380..438)
-      { x: 100, y: 94, w: 338, h: 14 }, // Upper cliff wall (ramp up on left x: 42..100)
+      // Top northern Clew Bay rim & Summit Chapel side walls (chapel vault x: 196..284, y: 26..64)
+      { x: 0, y: 0, w: 480, h: 26 },
+      { x: 0, y: 26, w: 196, h: 38 },
+      { x: 284, y: 26, w: 196, h: 38 },
+      // Summit Gate wall jambs (Summit Gate sits in gap x: 222..258, y: 64..74)
+      { x: 152, y: 64, w: 70, h: 10 },
+      { x: 258, y: 64, w: 70, h: 10 },
+      // Left cliff wall with 2 recessed safe alcoves (y: 108..144 & y: 184..220)
+      { x: 0, y: 64, w: 98, h: 186 },
+      { x: 98, y: 64, w: 54, h: 44 },
+      { x: 98, y: 144, w: 54, h: 40 },
+      { x: 98, y: 220, w: 54, h: 30 },
+      // Right cliff wall with 2 recessed safe alcoves (y: 104..136 & y: 162..198)
+      { x: 382, y: 64, w: 98, h: 186 },
+      { x: 328, y: 64, w: 54, h: 40 },
+      { x: 328, y: 136, w: 54, h: 26 },
+      { x: 328, y: 198, w: 54, h: 52 },
+      // Bottom mountain trailhead rim
+      { x: 98, y: 250, w: 284, h: 20 },
     ];
+    // ZERO floating collectibles in Location 11 — climb past boulders & solve the Hermit's 3 riddles!
+    collectibles = [];
+    // 3 staggered vertical boulder lanes (x = 186, 240, 294) tumbling steadily from y = 100 to y = 224
     rollingRocks = [
-      { id: 1, x: 164, y: 102, vy: 56, r: 8, active: true },
-      { id: 2, x: 240, y: 156, vy: 62, r: 8, active: true },
-      { id: 3, x: 316, y: 204, vy: 54, r: 8, active: true },
+      { id: 1, x: 186, y: 106, vy: 74, r: 8, active: true },
+      { id: 2, x: 240, y: 152, vy: 84, r: 8, active: true },
+      { id: 3, x: 294, y: 196, vy: 70, r: 8, active: true },
     ];
   } else if (locationId === 'cashel') {
     playerX = 232;
@@ -412,10 +520,12 @@ export function createExtendedRoomSeed(locationId: RpgLocationId): ExtendedRoomS
       { x: 0, y: 36, w: 48, h: 234 },
       { x: 432, y: 36, w: 48, h: 234 },
       { x: 48, y: 240, w: 384, h: 30 },
-      // Courtyard limestone gateway columns
-      { x: 48, y: 184, w: 150, h: 10 },
-      { x: 282, y: 184, w: 150, h: 10 },
+      // Ruined cathedral south gateway columns (wide 88px courtyard opening at x: 196..284)
+      { x: 48, y: 196, w: 148, h: 10 },
+      { x: 284, y: 196, w: 148, h: 10 },
     ];
+    // ZERO floating collectibles in Location 12 — defeat the 6-HP Cashel Guardian!
+    collectibles = [];
   }
 
   return {
@@ -494,49 +604,48 @@ export function handleExtendedPreSwingAction(
     }
   }
 
-  // Location 8: Hill of Uisneach — Catstone flame pickup & 4 Compass Braziers (N -> E -> S -> W)
-  if (s.locationId === 'uisneach' && !s.relicDrop.spawned) {
-    if (Math.hypot(pcx - 240, pcy - 132) <= 42) {
-      s.carryingFlame = true;
-      playRetroBeacon(hooks.muted);
-      hooks.spawnSmoke(240, 120, '#ff8a2b', 12, 64);
-      const nextB = s.braziers.find((b) => b.order === s.nextBrazierIndex);
-      if (nextB) {
-        hooks.showNotice(`FLAME LIT! LIGHT ${nextB.id} (${nextB.province}) NEXT!`);
-      }
-      return true;
-    }
-
+  // Location 8: Hill of Uisneach — 20-Second Timed Bealtaine Torch Relay across 4 Provincial Braziers
+  if (s.locationId === 'uisneach' && !s.uisneachRelay.firePitLit) {
     for (const b of s.braziers) {
-      if (!b.lit && Math.hypot(pcx - b.x, pcy - b.y) <= 34) {
-        if (!s.carryingFlame) {
-          playRetroBump(hooks.muted);
-          hooks.showNotice('PRESS A AT THE CENTRAL CATSTONE FOR FLAME!');
-          return true;
+      if (!b.lit && Math.hypot(pcx - b.x, pcy - b.y) <= 36) {
+        const relay = s.uisneachRelay;
+        const wasActive = relay.relayActive;
+        b.lit = true;
+        if (!wasActive) {
+          relay.relayActive = true;
+          relay.relayTimer = relay.maxTime;
+          s.carryingFlame = true;
+          playRetroStart(hooks.muted);
         }
-        if (b.order === s.nextBrazierIndex) {
-          b.lit = true;
-          s.nextBrazierIndex += 1;
-          playRetroBeacon(hooks.muted);
-          hooks.spawnSmoke(b.x, b.y - 6, '#f8cc28', 14, 72);
-          if (s.nextBrazierIndex >= 4) {
-            s.carryingFlame = false;
-            s.relicDrop = { x: 240, y: 168, spawned: true, collected: false };
-            playRetroStageClear(hooks.muted);
-            hooks.spawnSmoke(240, 168, '#ff8a2b', 22, 95);
-          } else {
-            const nextB = s.braziers.find((item) => item.order === s.nextBrazierIndex);
-            if (nextB) {
-              hooks.showNotice(`GREAT! NEXT BRAZIER: ${nextB.id} (${nextB.province})!`);
-            }
-          }
-        } else {
+        playRetroBeacon(hooks.muted);
+        hooks.spawnSmoke(b.x, b.y - 6, '#f8cc28', 14, 72);
+
+        const litCount = s.braziers.filter((item) => item.lit).length;
+        s.nextBrazierIndex = litCount;
+
+        if (litCount >= 4) {
+          relay.relayActive = false;
+          relay.firePitLit = true;
           s.carryingFlame = false;
-          hooks.damagePlayer();
-          hooks.showNotice('WRONG ORDER! LIGHT N → E → S → W!');
+          s.screenShake = 0.28;
+          playRetroStageClear(hooks.muted);
+          hooks.spawnSmoke(240, 148, '#ff7b1c', 22, 92);
+          hooks.spawnSmoke(240, 148, '#fff275', 18, 86);
+          s.relicDrop = { x: 240, y: 178, spawned: true, collected: false };
+          hooks.showNotice('GREAT BEALTAINE FIRE IGNITED! CLAIM THE BEALTAINE TORCH!');
+        } else if (!wasActive) {
+          hooks.showNotice(`20s RELAY STARTED! ${b.province} LIT (1/4) — SPRINT TO ALL 4!`);
+        } else {
+          hooks.showNotice(`${b.province} LIT (${litCount}/4) — KEEP SPRINTING!`);
         }
         return true;
       }
+    }
+
+    if (Math.hypot(pcx - 240, pcy - 148) <= 38) {
+      playRetroBump(hooks.muted);
+      hooks.showNotice('LIGHT ALL 4 PROVINCIAL BRAZIERS IN 20s TO IGNITE THE GREAT FIRE!');
+      return true;
     }
   }
 
@@ -604,21 +713,74 @@ export function handleExtendedSwingCombat(
     }
   }
 
-  // Location 12: Bat glowing thrown spears back at the Royal Celtic Champion!
-  if (s.locationId === 'cashel' && s.cashelActive && s.champion.state !== 'bow') {
-    for (const sp of s.spears) {
-      if (!sp.active || sp.reflected) continue;
-      if (Math.hypot(pcx - sp.x, pcy - sp.y) <= 52) {
-        sp.reflected = true;
-        const dx = s.champion.x - sp.x;
-        const dy = s.champion.y - sp.y;
-        const len = Math.max(1, Math.hypot(dx, dy));
-        sp.vx = (dx / len) * 285;
-        sp.vy = (dy / len) * 285;
-        playRetroTorc(hooks.muted);
-        hooks.spawnSmoke(sp.x, sp.y, '#7dff8e', 10, 72);
-        break;
+  // Location 12: Rock of Cashel — Strike Crystal Switch, Stunned Cashel Guardian, or Phase 2 Stone Minion!
+  if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
+    const cb = s.cashelBoss;
+
+    // 1. Strike glowing Crystal Switch -> shatters Guardian's blue barrier & stuns it for 3 seconds!
+    if (
+      cb.state === 'shielded' &&
+      cb.crystal.active &&
+      Math.hypot(pcx - cb.crystal.x, pcy - cb.crystal.y) <= 44
+    ) {
+      cb.crystal.active = false;
+      cb.state = 'stunned';
+      cb.stunTimer = 3.0;
+      cb.hitThisStun = false;
+      cb.telegraphTimer = 0;
+      s.screenShake = 0.22;
+      playStoneGrind(hooks.muted);
+      playRetroBeacon(hooks.muted);
+      hooks.spawnSmoke(cb.crystal.x, cb.crystal.y, '#7cf5ff', 14, 74);
+      hooks.spawnSmoke(cb.x, cb.y, '#40c8ff', 16, 82);
+      hooks.spawnSmoke(cb.x, cb.y, '#ffe047', 12, 68);
+      hooks.showNotice('BARRIER SHATTERED! RUSH IN & STRIKE THE GUARDIAN (3s)!');
+      return;
+    }
+
+    // 2. Strike The Cashel Guardian (only vulnerable while stunned; strictly 1 damage per stun window!)
+    if (Math.hypot(pcx - cb.x, pcy - cb.y) <= 52) {
+      if (cb.state === 'stunned' && !cb.hitThisStun) {
+        cb.hp -= 1;
+        cb.hitThisStun = true;
+        cb.flashTimer = 0.55;
+        s.screenShake = 0.26;
+        playRetroBossHit(hooks.muted);
+        hooks.spawnSmoke(cb.x, cb.y - 4, '#fff5b8', 18, 88);
+
+        if (cb.hp <= 0) {
+          cb.state = 'defeated';
+          cb.shards = [];
+          cb.crystal.active = false;
+          cb.minion.active = false;
+          playRetroStageClear(hooks.muted);
+          hooks.spawnSmoke(cb.x, cb.y, '#f8cc28', 26, 98);
+          hooks.spawnSmoke(cb.x, cb.y, '#fff5b8', 22, 90);
+          hooks.spawnSmoke(cb.x, cb.y, '#90e0ef', 18, 84);
+          s.relicDrop = { x: 240, y: 128, spawned: true, collected: false };
+          hooks.showNotice('THE CASHEL GUARDIAN SHATTERED! CLAIM THE FINAL RELIC!');
+        } else {
+          cb.stunTimer = Math.min(cb.stunTimer, 0.35);
+          if (cb.hp === 3 && !cb.minion.active) {
+            cb.minion = { active: true, x: 240, y: 128, vx: 44, vy: 28, stunTimer: 0 };
+            hooks.spawnSmoke(240, 128, '#ff9829', 16, 76);
+            hooks.showNotice('PHASE 2! STONE MINION SUMMONED & FASTER STONE SHARDS!');
+          }
+        }
+        return;
+      } else if (cb.state === 'shielded' || cb.state === 'idle') {
+        playRetroBump(hooks.muted);
+        hooks.spawnSmoke(cb.x, cb.y, '#40c8ff', 9, 58);
+        hooks.showNotice('BLUE BARRIER ACTIVE! STRIKE THE GLOWING CRYSTAL SWITCH FIRST!');
+        return;
       }
+    }
+
+    // 3. Bonk Phase 2 patrolling Stone Minion to stun it briefly!
+    if (cb.minion.active && Math.hypot(pcx - cb.minion.x, pcy - cb.minion.y) <= 42) {
+      cb.minion.stunTimer = 1.8;
+      playRetroBonk(hooks.muted);
+      hooks.spawnSmoke(cb.minion.x, cb.minion.y - 4, '#ffe066', 10, 56);
     }
   }
 }
@@ -920,8 +1082,27 @@ export function stepExtendedLocation(
     }
   }
 
-  // Location 8 — Hill of Uisneach: Drifting ember gusts
-  if (s.locationId === 'uisneach' && !s.relicDrop.spawned) {
+  // Location 8 — Hill of Uisneach: 20-second Bealtaine Relay countdown & drifting ember gusts
+  if (s.locationId === 'uisneach' && !s.uisneachRelay.firePitLit) {
+    const relay = s.uisneachRelay;
+    if (relay.relayActive) {
+      relay.relayTimer = Math.max(0, relay.relayTimer - dt);
+      if (relay.relayTimer <= 0) {
+        for (const b of s.braziers) {
+          if (b.lit) {
+            b.lit = false;
+            hooks.spawnSmoke(b.x, b.y - 4, '#9aa5b1', 9, 48);
+          }
+        }
+        relay.relayActive = false;
+        relay.relayTimer = relay.maxTime;
+        s.nextBrazierIndex = 0;
+        s.carryingFlame = false;
+        playRetroBump(hooks.muted);
+        hooks.showNotice('TIME UP! BRAZIERS EXTINGUISHED — PRESS A AT ANY BRAZIER TO RETRY!');
+      }
+    }
+
     for (const eg of s.emberGusts) {
       eg.x += eg.vx * dt;
       eg.y += eg.vy * dt;
@@ -934,7 +1115,6 @@ export function stepExtendedLocation(
         eg.y = Math.max(eg.minY, Math.min(eg.maxY, eg.y));
       }
       if (Math.hypot(pcx - eg.x, pcy - eg.y) <= eg.r + 9) {
-        s.carryingFlame = false;
         hooks.damagePlayer();
       }
     }
@@ -1009,135 +1189,126 @@ export function stepExtendedLocation(
     }
   }
 
-  // Location 11 — Croagh Patrick: Slow-rolling boulders down the mountain chutes
+  // Location 11 — Croagh Patrick: 3 Staggered Vertical Boulder Lanes, Knockback & Sliding Summit Gate
   if (s.locationId === 'croagh') {
+    if (s.croaghQuizDone && s.croaghGateProgress < 1) {
+      s.croaghGateProgress = Math.min(1, s.croaghGateProgress + dt * 1.5);
+    }
     for (const rock of s.rollingRocks) {
       rock.y += rock.vy * dt;
-      if (rock.y > RPG_H - 18) {
-        rock.y = 96;
+      if (rock.y > 224) {
+        hooks.spawnSmoke(rock.x, 224, '#b8b0a4', 5, 36);
+        rock.y = 100;
+        hooks.spawnSmoke(rock.x, 100, '#c8c0b4', 4, 28);
       }
       if (Math.hypot(pcx - rock.x, pcy - rock.y) <= rock.r + 8) {
+        // Knock player downward back down the scree trail (staying cleanly inside trail bounds)
+        const wasInvuln = p.invuln > 0;
         hooks.damagePlayer();
+        if (!wasInvuln) {
+          p.y = Math.min(230, p.y + 20);
+          hooks.spawnSmoke(rock.x, rock.y, '#d6cfc2', 8, 54);
+        }
       }
     }
   }
 
-  // Location 12 — Rock of Cashel: Final Boss Trial (Royal Celtic Champion, 4 HP)
+  // Location 12 — Rock of Cashel: Final Multi-Phase Boss Arena (The Cashel Guardian, 6 HP)
   if (s.locationId === 'cashel') {
-    const ch = s.champion;
-    if (ch.flashTimer > 0) ch.flashTimer = Math.max(0, ch.flashTimer - dt);
+    const cb = s.cashelBoss;
+    if (cb.flashTimer > 0) cb.flashTimer = Math.max(0, cb.flashTimer - dt);
+    if (cb.teleportFlash > 0) cb.teleportFlash = Math.max(0, cb.teleportFlash - dt);
 
-    if (!s.cashelActive && ch.state !== 'bow' && p.y < 172) {
+    const isPhase2 = cb.hp <= 3;
+
+    if (!s.cashelActive && cb.state === 'idle' && p.y < 174) {
       s.cashelActive = true;
-      ch.state = 'move';
-      ch.stateTimer = 1.05;
       playRetroStart(hooks.muted);
+      teleportCashelGuardian(cb, pcx, pcy, hooks);
     }
 
-    if (s.cashelActive && ch.state !== 'bow') {
-      ch.stateTimer -= dt;
-      if (ch.state === 'move') {
-        ch.x += ch.moveDir * 68 * dt;
-        if (ch.x < 92) {
-          ch.x = 92;
-          ch.moveDir = 1;
-        } else if (ch.x > 388) {
-          ch.x = 388;
-          ch.moveDir = -1;
-        }
-        // Smoothly return to northern crest if below
-        if (ch.y > 68) {
-          ch.y = Math.max(68, ch.y - 90 * dt);
-        }
-
-        if (ch.stateTimer <= 0) {
-          extraTimers.cashelCycleCount += 1;
-          if (extraTimers.cashelCycleCount % 2 === 1) {
-            // Throw glowing golden sparring spear toward player!
-            ch.state = 'throw';
-            ch.stateTimer = 0.55;
-            const dx = pcx - ch.x;
-            const dy = pcy - ch.y;
-            const len = Math.max(1, Math.hypot(dx, dy));
-            s.spears.push({
-              id: extraTimers.spearId++,
-              x: ch.x,
-              y: ch.y + 12,
-              vx: (dx / len) * 142,
-              vy: (dy / len) * 142,
-              reflected: false,
-              active: true,
-            });
-            playRetroBump(hooks.muted);
-          } else {
-            // Telegraphed vertical dash down the courtyard!
-            ch.state = 'dash_telegraph';
-            ch.stateTimer = 0.72;
-            ch.dashX = Math.max(90, Math.min(390, pcx));
-            ch.x = ch.dashX;
-            ch.dashStartY = ch.y;
-            ch.dashTargetY = 162;
+    if (s.cashelActive && cb.state !== 'defeated') {
+      if (cb.state === 'shielded') {
+        // Telegraph and fire 3-way spreads of stone shards toward the player
+        if (cb.telegraphTimer > 0) {
+          cb.telegraphTimer -= dt;
+          if (cb.telegraphTimer <= 0) {
+            const shardSpeed = isPhase2 ? 166 : 132;
+            for (const offset of [-0.34, 0, 0.34]) {
+              const ang = cb.telegraphAngle + offset;
+              cb.shards.push({
+                id: extraTimers.spearId++,
+                x: cb.x + Math.cos(ang) * 16,
+                y: cb.y + Math.sin(ang) * 16,
+                vx: Math.cos(ang) * shardSpeed,
+                vy: Math.sin(ang) * shardSpeed,
+                active: true,
+              });
+            }
             playRetroBump(hooks.muted);
           }
+        } else {
+          cb.fireTimer -= dt;
+          if (cb.fireTimer <= 0) {
+            cb.telegraphAngle = Math.atan2(pcy - cb.y, pcx - cb.x);
+            cb.telegraphTimer = isPhase2 ? 0.52 : 0.62;
+            cb.fireTimer = isPhase2 ? 1.45 : 1.75;
+          }
+
+          // Periodically teleport between the four ruined courtyard corners & respawn Crystal Switch
+          cb.teleportTimer -= dt;
+          if (cb.teleportTimer <= 0) {
+            teleportCashelGuardian(cb, pcx, pcy, hooks);
+          }
         }
-      } else if (ch.state === 'throw') {
-        if (ch.stateTimer <= 0) {
-          ch.state = 'move';
-          ch.stateTimer = 1.15;
-        }
-      } else if (ch.state === 'dash_telegraph') {
-        if (ch.stateTimer <= 0) {
-          ch.state = 'dash';
-          ch.stateTimer = 0.85;
-        }
-      } else if (ch.state === 'dash') {
-        ch.y += 225 * dt;
-        if (Math.hypot(pcx - ch.x, pcy - ch.y) <= 21) {
+
+        if (Math.hypot(pcx - cb.x, pcy - cb.y) <= 24) {
           hooks.damagePlayer();
         }
-        if (ch.y >= ch.dashTargetY || ch.stateTimer <= 0) {
-          ch.state = 'move';
-          ch.stateTimer = 1.1;
-          hooks.spawnSmoke(ch.x, ch.y + 10, '#e0e7ed', 7, 50);
+      } else if (cb.state === 'stunned') {
+        cb.stunTimer -= dt;
+        if (cb.stunTimer <= 0) {
+          teleportCashelGuardian(cb, pcx, pcy, hooks);
+        }
+      }
+
+      // Phase 2 Patrolling Stone Minion (pressures the courtyard at <= 3 HP)
+      if (cb.minion.active) {
+        const m = cb.minion;
+        if (m.stunTimer > 0) {
+          m.stunTimer = Math.max(0, m.stunTimer - dt);
+        } else {
+          const dx = pcx - m.x;
+          const dy = pcy - m.y;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          const mSpeed = 46;
+          m.x = Math.max(66, Math.min(414, m.x + (dx / dist) * mSpeed * dt));
+          m.y = Math.max(54, Math.min(182, m.y + (dy / dist) * mSpeed * dt));
+          if (Math.hypot(pcx - m.x, pcy - m.y) <= 16) {
+            hooks.damagePlayer();
+          }
         }
       }
     }
 
-    // Update thrown sparring spears
-    for (let i = s.spears.length - 1; i >= 0; i--) {
-      const sp = s.spears[i];
-      if (!sp.active) {
-        s.spears.splice(i, 1);
+    // Update 3-way stone shards
+    for (let i = cb.shards.length - 1; i >= 0; i--) {
+      const sh = cb.shards[i];
+      if (!sh.active) {
+        cb.shards.splice(i, 1);
         continue;
       }
-      sp.x += sp.vx * dt;
-      sp.y += sp.vy * dt;
-
-      if (sp.reflected) {
-        if (Math.hypot(sp.x - ch.x, sp.y - ch.y) <= 26 && ch.state !== 'bow') {
-          sp.active = false;
-          ch.hp -= 1;
-          ch.flashTimer = 0.65;
-          s.screenShake = 0.22;
-          playRetroBossHit(hooks.muted);
-          hooks.spawnSmoke(ch.x, ch.y, '#ffe066', 16, 84);
-          if (ch.hp <= 0) {
-            ch.state = 'bow';
-            s.spears = [];
-            playRetroStageClear(hooks.muted);
-            hooks.spawnSmoke(ch.x, ch.y, '#90e0ef', 24, 96);
-            s.relicDrop = { x: 240, y: 126, spawned: true, collected: false };
-          }
-        }
-      } else {
-        if (Math.hypot(sp.x - pcx, sp.y - pcy) <= 15) {
-          sp.active = false;
-          hooks.damagePlayer();
-        }
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      if (sh.x < 50 || sh.x > 430 || sh.y < 38 || sh.y > 236) {
+        sh.active = false;
+        hooks.spawnSmoke(sh.x, sh.y, '#9eb0c2', 4, 38);
+        continue;
       }
-
-      if (sp.x < 10 || sp.x > RPG_W - 10 || sp.y < 10 || sp.y > RPG_H - 10) {
-        sp.active = false;
+      if (Math.hypot(pcx - sh.x, pcy - sh.y) <= 11) {
+        sh.active = false;
+        hooks.spawnSmoke(sh.x, sh.y, '#ff8888', 7, 50);
+        hooks.damagePlayer();
       }
     }
   }
@@ -1166,15 +1337,13 @@ export function getExtendedPrompt(
   if (s.locationId === 'hill_of_tara') {
     return { prompt: null, label: 'ACTION' };
   }
-  if (s.locationId === 'uisneach' && !s.relicDrop.spawned) {
-    if (Math.hypot(pcx - 240, pcy - 132) <= 42) {
-      return { prompt: { x: 240, y: 108, text: 'A: TAKE FLAME' }, label: 'FLAME' };
-    }
+  if (s.locationId === 'uisneach' && !s.uisneachRelay.firePitLit) {
     for (const b of s.braziers) {
-      if (!b.lit && Math.hypot(pcx - b.x, pcy - b.y) <= 34) {
-        return { prompt: { x: b.x, y: b.y - 12, text: `A: LIGHT ${b.id}` }, label: 'LIGHT' };
+      if (!b.lit && Math.hypot(pcx - b.x, pcy - b.y) <= 36) {
+        return { prompt: { x: b.x, y: b.y - 12, text: `A: LIGHT ${b.province}` }, label: 'LIGHT' };
       }
     }
+    return { prompt: null, label: 'LIGHT' };
   }
   if (s.locationId === 'rathcroghan' && s.rathcroghanActive && !s.guardian.defeated) {
     if (s.guardian.shieldDownTimer > 0 && Math.hypot(pcx - s.guardian.x, pcy - s.guardian.y) <= 52) {
@@ -1188,11 +1357,20 @@ export function getExtendedPrompt(
     }
     return { prompt: null, label: 'BONK' };
   }
-  if (s.locationId === 'cashel' && s.cashelActive && s.champion.state !== 'bow') {
-    for (const sp of s.spears) {
-      if (sp.active && !sp.reflected && Math.hypot(pcx - sp.x, pcy - sp.y) <= 56) {
-        return { prompt: { x: sp.x, y: sp.y - 12, text: 'A: BAT SPEAR!' }, label: 'BAT!' };
-      }
+  if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
+    const cb = s.cashelBoss;
+    if (
+      cb.state === 'shielded' &&
+      cb.crystal.active &&
+      Math.hypot(pcx - cb.crystal.x, pcy - cb.crystal.y) <= 46
+    ) {
+      return {
+        prompt: { x: cb.crystal.x, y: cb.crystal.y - 16, text: 'A: SHATTER CRYSTAL!' },
+        label: 'CRYSTAL!',
+      };
+    }
+    if (cb.state === 'stunned' && !cb.hitThisStun && Math.hypot(pcx - cb.x, pcy - cb.y) <= 56) {
+      return { prompt: { x: cb.x, y: cb.y - 24, text: 'A: STRIKE GUARDIAN!' }, label: 'STRIKE!' };
     }
     return { prompt: null, label: 'SWING' };
   }

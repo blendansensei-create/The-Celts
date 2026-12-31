@@ -29,6 +29,7 @@ import {
   drawTorchlightPool,
   fillTiledFloor,
 } from './pixelTextures';
+import { drawCrispBossHpBar, drawCrispLabelBox } from './crispCanvasText';
 
 export type {
   CollectibleItem,
@@ -178,6 +179,76 @@ export interface WindGust {
   pushY: number;
 }
 
+export interface DunSignalLever {
+  id: number;
+  x: number;
+  y: number;
+  pulled: boolean;
+  label: string;
+}
+
+export interface DunFortState {
+  levers: DunSignalLever[];
+  gateOpen: boolean;
+  gateProgress: number;
+  galePhase: 'calm' | 'telegraph' | 'gale';
+  galeTimer: number;
+  sheltered: boolean;
+  shelterWalls: Rect[];
+  boars: WildBoar[];
+}
+
+export interface UisneachRelayState {
+  relayActive: boolean;
+  relayTimer: number;
+  maxTime: number;
+  firePitLit: boolean;
+}
+
+export interface CashelStoneShard {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  active: boolean;
+}
+
+export interface CashelCrystalSwitch {
+  x: number;
+  y: number;
+  active: boolean;
+}
+
+export interface CashelStoneMinion {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  stunTimer: number;
+}
+
+export interface CashelBossState {
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  cornerIndex: number;
+  state: 'idle' | 'shielded' | 'stunned' | 'defeated';
+  teleportTimer: number;
+  fireTimer: number;
+  telegraphTimer: number;
+  telegraphAngle: number;
+  stunTimer: number;
+  hitThisStun: boolean;
+  flashTimer: number;
+  teleportFlash: number;
+  crystal: CashelCrystalSwitch;
+  shards: CashelStoneShard[];
+  minion: CashelStoneMinion;
+}
+
 export interface PressurePlate {
   id: number;
   x: number;
@@ -272,19 +343,21 @@ export interface RpgRenderState {
   };
   sliotar: SliotarShot | null;
 
-  // Location 7: Dún Aonghasa
+  // Location 7: Dún Aonghasa (Atlantic Gale & Cliffside Lever Maze)
   plates: PressurePlate[];
   gusts: WindGust[];
+  dunFort: DunFortState;
 
   // Locations 1–3 & 10: Collectibles / Hearth / Altar
   collectibles: CollectibleItem[];
   hearthLit: boolean;
 
-  // Location 8: Hill of Uisneach
+  // Location 8: Hill of Uisneach (Timed 20s Bealtaine Torch Relay)
   braziers: CompassBrazier[];
   nextBrazierIndex: number;
   carryingFlame: boolean;
   emberGusts: EmberGust[];
+  uisneachRelay: UisneachRelayState;
 
   // Location 9: Rathcroghan / Cave of the Cats
   rathcroghanActive: boolean;
@@ -294,12 +367,14 @@ export interface RpgRenderState {
   // Location 10: Grianán of Aileach
   boars: WildBoar[];
 
-  // Location 11: Croagh Patrick
+  // Location 11: Croagh Patrick (Boulder Gauntlet & Summit Riddle Gate)
   rollingRocks: RollingRock[];
   croaghQuizDone: boolean;
+  croaghGateProgress: number;
 
-  // Location 12: Rock of Cashel
+  // Location 12: Rock of Cashel (The Cashel Guardian 6-HP Multi-Phase Final Boss)
   cashelActive: boolean;
+  cashelBoss: CashelBossState;
   champion: RoyalChampion;
   spears: ThrownSpear[];
 }
@@ -307,16 +382,21 @@ export interface RpgRenderState {
 const px = (n: number) => Math.round(n);
 
 export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-
+  const scaleX = ctx.canvas.width / RPG_W;
+  const scaleY = ctx.canvas.height / RPG_H;
+  let shakeX = 0;
+  let shakeY = 0;
   if (s.screenShake > 0) {
     const mag = 3 * (s.screenShake / 0.24);
-    ctx.translate(
-      Math.round((Math.random() - 0.5) * mag * 2),
-      Math.round((Math.random() - 0.5) * mag * 2)
-    );
+    shakeX = Math.round((Math.random() - 0.5) * mag * 2);
+    shakeY = Math.round((Math.random() - 0.5) * mag * 2);
   }
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.setTransform(scaleX, 0, 0, scaleY, shakeX * scaleX, shakeY * scaleY);
+  ctx.imageSmoothingEnabled = false;
 
   if (s.locationId === 'newgrange') {
     drawNewgrangeRoom(ctx, s);
@@ -358,7 +438,7 @@ export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState)
   // Floating contextual "A" prompt is rendered as a razor-sharp DOM plaque in RpgLocationModal
   // (keeps "A: TALK" 100% crisp and unblurred at every DPI!)
 
-  // Compact red retro Boss HP bar at top-center during boss fights
+  // Crisp Hi-DPI retro red Boss HP bar at top-center during boss fights
   if (s.locationId === 'causeway' && !s.ben.defeated) {
     const label =
       s.ben.hp <= 3
@@ -366,7 +446,7 @@ export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState)
         : s.ben.state === 'stunned'
         ? 'BENANDONNER (STUNNED — STRIKE!)'
         : 'BENANDONNER THE GIANT';
-    drawBossHpBar(ctx, label, s.ben.hp, s.ben.maxHp);
+    drawCrispBossHpBar(ctx, label, s.ben.hp, s.ben.maxHp);
   } else if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
     const label =
       s.hound.state === 'stunned'
@@ -374,11 +454,18 @@ export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState)
         : s.hound.hp <= 3
         ? 'SPECTRAL HOUND · PHASE 2!'
         : 'SPECTRAL HOUND OF CULANN';
-    drawBossHpBar(ctx, label, s.hound.hp, s.hound.maxHp);
+    drawCrispBossHpBar(ctx, label, s.hound.hp, s.hound.maxHp);
   } else if (s.locationId === 'rathcroghan' && s.rathcroghanActive && !s.guardian.defeated) {
-    drawBossHpBar(ctx, 'OTHERWORLD GUARDIAN', s.guardian.hp, s.guardian.maxHp);
-  } else if (s.locationId === 'cashel' && s.cashelActive && s.champion.state !== 'bow') {
-    drawBossHpBar(ctx, 'ROYAL CHAMPION', s.champion.hp, s.champion.maxHp);
+    drawCrispBossHpBar(ctx, 'OTHERWORLD GUARDIAN', s.guardian.hp, s.guardian.maxHp);
+  } else if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
+    const cb = s.cashelBoss;
+    const label =
+      cb.state === 'stunned'
+        ? 'CASHEL GUARDIAN (STUNNED — STRIKE!)'
+        : cb.hp <= 3
+          ? 'CASHEL GUARDIAN · PHASE 2!'
+          : 'THE CASHEL GUARDIAN';
+    drawCrispBossHpBar(ctx, label, cb.hp, cb.maxHp);
   }
 
   // Retro corner minimap (top-right)
@@ -993,74 +1080,227 @@ function drawCulannsHound(
 }
 
 /* ========================================================================= */
-/* LOCATION 7 — DÚN AONGHASA (Clifftop Ringfort Maze & Warning Beacons)      */
+/* LOCATION 7 — DÚN AONGHASA (Atlantic Gale & Cliffside Lever Maze)          */
 /* ========================================================================= */
 function drawDunRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Crashing animated 16-bit Atlantic waves along the sheer western & southern Aran cliff drop
+  const dun = s.dunFort;
+  const pulse = 0.5 + 0.5 * Math.sin(s.time * 5.4);
+
+  // Crashing animated 16-bit Atlantic Ocean waves surrounding the cliffside & bottom sheer drop
   drawAnimatedPixelWaves(ctx, 0, 0, RPG_W, RPG_H, s.time);
 
-  // Dramatic Aran limestone clifftop plateau with drop shadow into the Atlantic
-  drawCobbleWall(ctx, 28, 18, 434, 224, 'limestone', true);
-  // Textured windswept coastal grass courtyard
-  fillTiledFloor(ctx, 'cliffGrass', 42, 32, 406, 196);
+  // Sheer vertical Aran limestone cliff face plunging straight into the Atlantic along y = 224..242
+  ctx.fillStyle = '#18242e';
+  ctx.fillRect(36, 222, 408, 22);
+  ctx.fillStyle = '#5c666e';
+  ctx.fillRect(38, 224, 404, 16);
+  ctx.fillStyle = '#8b969e';
+  for (let cx = 42; cx < 436; cx += 22) {
+    ctx.fillRect(cx, 224, 12, 8);
+    ctx.fillStyle = '#3b444b';
+    ctx.fillRect(cx + 12, 226, 8, 12);
+    ctx.fillStyle = '#8b969e';
+  }
+  // Churning white sea foam crashing right at the cliff base
+  const foamShift = Math.round(Math.sin(s.time * 4.5) * 4);
+  ctx.fillStyle = 'rgba(235, 250, 255, 0.78)';
+  for (let fx = 34; fx < 444; fx += 24) {
+    ctx.fillRect(fx + foamShift, 240, 14, 3);
+    ctx.fillRect(fx + 6 - foamShift, 244, 10, 2);
+  }
 
-  // Outer dry-stone fort rim walls & jagged chevaux-de-frise maze pillars (with 6px drop shadows!)
+  // Semi-circular Aran limestone clifftop plateau
+  ctx.save();
+  ctx.fillStyle = '#2d353b';
+  ctx.beginPath();
+  ctx.moveTo(34, 224);
+  ctx.lineTo(34, 62);
+  ctx.quadraticCurveTo(44, 16, 240, 16);
+  ctx.quadraticCurveTo(436, 16, 446, 62);
+  ctx.lineTo(446, 224);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Windswept coastal cliff grass inside the semi-circular fort
+  fillTiledFloor(ctx, 'cliffGrass', 46, 32, 388, 192);
+  // Darkened limestone rim right along the sheer south cliff drop warning edge
+  ctx.fillStyle = '#9aa6b0';
+  ctx.fillRect(46, 219, 388, 5);
+  ctx.fillStyle = '#535e66';
+  ctx.fillRect(46, 222, 388, 2);
+
+  // Inner Fort Apex floor (Relic Vault at top center)
+  fillTiledFloor(ctx, 'limestoneFloor', 194, 36, 92, 46);
+
+  // Highlight safe wind-shelter pockets directly behind curved walls during gale/telegraph!
+  if (dun.galePhase !== 'calm') {
+    for (const sw of dun.shelterWalls) {
+      ctx.fillStyle =
+        dun.galePhase === 'gale'
+          ? 'rgba(125, 255, 142, 0.22)'
+          : `rgba(125, 255, 142, ${0.1 + pulse * 0.12})`;
+      ctx.fillRect(sw.x, sw.y + sw.h, sw.w, 28);
+    }
+  }
+
+  // Concentric curved dry-stone walls & inner fort apex walls
   for (const w of s.walls) {
-    drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'mossy', w.y < 220);
-    // Jagged chevaux-de-frise limestone defense spikes on interior maze barriers
-    if (w.w <= 120 && w.h <= 120 && w.x > 40 && w.y > 30) {
-      for (let sx = w.x + 4; sx < w.x + w.w - 6; sx += 12) {
-        ctx.fillStyle = '#1d2226';
-        ctx.fillRect(sx - 1, w.y - 3, 6, 5);
-        ctx.fillStyle = '#dce4eb';
-        ctx.fillRect(sx, w.y - 2, 4, 4);
+    drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'limestone', true);
+  }
+
+  // Relic Preview at Inner Fort Apex (240, 56) behind the Locked Stone Gate
+  if (!s.relicDrop.spawned && !s.relicDrop.collected) {
+    const bob = Math.round(Math.sin(s.time * 4.5) * 1.5);
+    ctx.fillStyle = `rgba(66, 196, 108, ${0.22 + pulse * 0.16})`;
+    ctx.fillRect(228, 46 + bob, 24, 20);
+    ctx.fillStyle = '#0e1f14';
+    ctx.fillRect(233, 49 + bob, 14, 14);
+    ctx.fillStyle = '#42c46c';
+    ctx.fillRect(235, 51 + bob, 10, 10);
+    ctx.fillStyle = '#f8cc28';
+    ctx.fillRect(238, 52 + bob, 4, 3);
+  }
+
+  // Locked Stone Gate at inner fort apex doorway (x: 222..258, y: 76..88)
+  const slide = Math.round(dun.gateProgress * 18);
+  if (slide < 18) {
+    const halfW = 18 - slide;
+    ctx.fillStyle = '#14181e';
+    ctx.fillRect(222, 76, halfW, 12);
+    ctx.fillRect(258 - halfW, 76, halfW, 12);
+    ctx.fillStyle = '#7e8a96';
+    ctx.fillRect(223, 77, Math.max(0, halfW - 1), 10);
+    ctx.fillRect(258 - halfW, 77, Math.max(0, halfW - 1), 10);
+    ctx.fillStyle = '#b4c0cc';
+    ctx.fillRect(223, 77, Math.max(0, halfW - 1), 3);
+    ctx.fillRect(258 - halfW, 77, Math.max(0, halfW - 1), 3);
+    if (!dun.gateOpen) {
+      ctx.fillStyle = '#14181e';
+      ctx.fillRect(236, 78, 8, 8);
+      ctx.fillStyle = '#f8cc28';
+      ctx.fillRect(238, 80, 4, 4);
+    }
+  }
+
+  // 2 Cliffside Signal Levers at opposite outer corners
+  for (const lv of dun.levers) {
+    const lx = px(lv.x);
+    const ly = px(lv.y);
+    drawOvalShadow(ctx, lx, ly + 10, 11, 4);
+    if (lv.pulled) {
+      ctx.fillStyle = `rgba(125, 255, 142, ${0.24 + pulse * 0.16})`;
+      ctx.fillRect(lx - 14, ly - 14, 28, 26);
+    }
+    // Stone lever plinth
+    ctx.fillStyle = '#12161c';
+    ctx.fillRect(lx - 10, ly - 6, 20, 16);
+    ctx.fillStyle = '#6d7882';
+    ctx.fillRect(lx - 8, ly - 4, 16, 12);
+    ctx.fillStyle = '#9aa6b0';
+    ctx.fillRect(lx - 8, ly - 4, 16, 3);
+    // Lever arm (tilts left when unpulled, right + glowing green when pulled!)
+    ctx.fillStyle = '#12161c';
+    if (lv.pulled) {
+      ctx.fillRect(lx, ly - 15, 5, 13);
+      ctx.fillStyle = '#7dff8e';
+      ctx.fillRect(lx + 1, ly - 16, 5, 5);
+    } else {
+      ctx.fillRect(lx - 5, ly - 15, 5, 13);
+      ctx.fillStyle = '#f8cc28';
+      ctx.fillRect(lx - 6, ly - 16, 5, 5);
+    }
+    drawCrispLabelBox(ctx, lx, ly + 17, lv.pulled ? 'PULLED' : 'LEVER', {
+      fontSize: 14,
+      textColor: lv.pulled ? '#7dff8e' : '#ffe875',
+      borderColor: lv.pulled ? '#7dff8e' : '#f8cc28',
+      padX: 8,
+      padY: 4,
+    });
+  }
+
+  // 2 Patrolling Coastal Boars guarding the outer wall passages
+  for (const boar of dun.boars) {
+    const bx = px(boar.x);
+    const by = px(boar.y);
+    const stunned = boar.stunTimer > 0;
+    const bob = stunned ? 0 : Math.floor(s.time * 10) % 2;
+    drawOvalShadow(ctx, bx + boar.w / 2, by + boar.h + 1, 10, 4);
+    ctx.fillStyle = '#17110d';
+    ctx.fillRect(bx - 1, by - 1 + bob, boar.w + 2, boar.h + 2);
+    ctx.fillStyle = stunned ? '#8c7e74' : '#5e3b24';
+    ctx.fillRect(bx + 1, by + 1 + bob, boar.w - 2, boar.h - 2);
+    ctx.fillStyle = stunned ? '#aba096' : '#85583a';
+    ctx.fillRect(bx + 3, by + 2 + bob, boar.w - 6, 4);
+    // Tusks & snout pointing in travel direction
+    const faceR = boar.vx >= 0;
+    ctx.fillStyle = '#f2ede4';
+    ctx.fillRect(faceR ? bx + boar.w - 2 : bx - 2, by + 7 + bob, 4, 3);
+    ctx.fillStyle = stunned ? '#ffe047' : '#ff3b30';
+    ctx.fillRect(faceR ? bx + boar.w - 6 : bx + 4, by + 4 + bob, 2, 2);
+    if (stunned) {
+      for (let i = 0; i < 2; i++) {
+        const ang = s.time * 7 + i * Math.PI;
+        ctx.fillStyle = '#ffe047';
+        ctx.fillRect(px(bx + boar.w / 2 + Math.cos(ang) * 8), px(by - 6 + Math.sin(ang) * 3), 3, 3);
       }
     }
   }
 
-  // 3 Pressure Plates & Coastal Warning Beacons
-  for (const pl of s.plates) {
-    // Stone floor pressure plate
-    ctx.fillStyle = '#22262b';
-    ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
-    ctx.fillStyle = pl.lit ? '#f8cc28' : '#96a0a8';
-    ctx.fillRect(pl.x + 2, pl.y + 2, pl.w - 4, pl.h - 4);
-    ctx.fillStyle = pl.lit ? '#fff9cc' : '#4a5259';
-    ctx.fillRect(pl.x + 6, pl.y + 6, pl.w - 12, pl.h - 12);
-
-    // Coastal warning beacon brazier perched along the cliff edge!
-    const bx = pl.beaconX;
-    const by = pl.beaconY;
-    ctx.fillStyle = '#22262b';
-    ctx.fillRect(bx - 8, by - 6, 16, 12);
-    ctx.fillStyle = '#6c7278';
-    ctx.fillRect(bx - 6, by - 4, 12, 8);
-    if (pl.lit) {
-      const f = Math.floor(s.time * 10 + pl.id) % 2;
-      ctx.fillStyle = 'rgba(255, 168, 48, 0.35)';
-      ctx.fillRect(bx - 14, by - 16, 28, 24);
-      ctx.fillStyle = '#f86818';
-      ctx.fillRect(bx - 5, by - 12 - f, 10, 10 + f);
-      ctx.fillStyle = '#f8cc28';
-      ctx.fillRect(bx - 3, by - 10 - f, 6, 8);
-      ctx.fillStyle = '#fff9cc';
-      ctx.fillRect(bx - 1, by - 7, 2, 4);
+  // Fierce Atlantic Gale Telegraph (1.5s white wind-streak warnings) & Active 3s Gale!
+  if (dun.galePhase === 'telegraph' || dun.galePhase === 'gale') {
+    const isGale = dun.galePhase === 'gale';
+    if (isGale) {
+      ctx.fillStyle = 'rgba(186, 240, 255, 0.14)';
+      ctx.fillRect(40, 24, 400, 210);
+    }
+    const streakCount = isGale ? 22 : 10;
+    const speed = isGale ? 280 : 120;
+    for (let i = 0; i < streakCount; i++) {
+      const sx = 50 + ((i * 53 + Math.floor(s.time * 15) * 3) % 380);
+      const sy = 26 + (((s.time * speed + i * 37) % 208) + 208) % 208;
+      // Stop wind streaks cleanly if they enter a stone shelter wall's leeward pocket!
+      const inShelter = dun.shelterWalls.some(
+        (sw) => sx >= sw.x && sx <= sw.x + sw.w && sy >= sw.y + sw.h && sy <= sw.y + sw.h + 28
+      );
+      if (inShelter) continue;
+      ctx.fillStyle = isGale ? 'rgba(240, 252, 255, 0.85)' : 'rgba(255, 255, 255, 0.58)';
+      ctx.fillRect(px(sx), px(sy), isGale ? 2 : 1, isGale ? 22 : 12);
     }
   }
 
-  // Slow-moving swirling Atlantic wind gusts!
-  for (const g of s.gusts) {
-    const gx = px(g.x);
-    const gy = px(g.y);
-    ctx.fillStyle = 'rgba(186, 242, 255, 0.28)';
-    ctx.fillRect(gx, gy, g.w, g.h);
-    // Crisp animated swirling white wind ribbons
-    const rib = Math.round(s.time * 40) % 12;
-    ctx.fillStyle = '#e8fbff';
-    ctx.fillRect(gx + 3, gy + 5, g.w - 6, 2);
-    ctx.fillRect(gx + 5 + (rib % 4), gy + Math.floor(g.h / 2), g.w - 10, 2);
-    ctx.fillRect(gx + 3, gy + g.h - 7, g.w - 8, 2);
-  }
+  // Crisp Hi-DPI Top-center Gale & Lever Status Banner
+  const pulledCount = dun.levers.filter((l) => l.pulled).length;
+  const galeLabel =
+    dun.galePhase === 'gale'
+      ? dun.sheltered
+        ? `SHELTERED! · LEVERS ${pulledCount}/2`
+        : `ATLANTIC GALE! HIDE! · ${pulledCount}/2`
+      : dun.galePhase === 'telegraph'
+      ? `GALE WARNING! TAKE COVER!`
+      : dun.gateOpen
+      ? `STONE GATE OPEN! CLAIM RELIC`
+      : `LEVERS ${pulledCount}/2 · NEXT GALE ${Math.ceil(dun.galeTimer)}s`;
+  drawCrispLabelBox(ctx, RPG_W / 2, 16, galeLabel, {
+    fontSize: 15,
+    minLogicalWidth: 205,
+    textColor:
+      dun.galePhase === 'gale'
+        ? dun.sheltered
+          ? '#7dff8e'
+          : '#ffffff'
+        : dun.galePhase === 'telegraph'
+        ? '#ffe875'
+        : '#ffffff',
+    borderColor:
+      dun.galePhase === 'gale'
+        ? '#7ae8ff'
+        : dun.galePhase === 'telegraph'
+        ? '#ff6b57'
+        : '#fcfcfc',
+    padX: 12,
+    padY: 6,
+  });
 }
 
 /* ========================================================================= */
@@ -1239,45 +1479,6 @@ function drawPlayerAndSwing(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 
 
 
-function drawBossHpBar(
-  ctx: CanvasRenderingContext2D,
-  name: string,
-  hp: number,
-  maxHp: number
-) {
-  const isLarge = maxHp >= 6;
-  const barW = isLarge ? 216 : 148;
-  const barH = isLarge ? 26 : 22;
-  const x = px((RPG_W - barW) / 2);
-  const y = 6;
-
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(x, y, barW, barH);
-  ctx.strokeStyle = '#fcfcfc';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y + 1, barW - 2, barH - 2);
-
-  ctx.fillStyle = '#fcfcfc';
-  ctx.font = 'bold 8px "Courier New", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText(name, x + barW / 2, y + 3);
-
-  const segGap = 3;
-  const totalInner = barW - 14;
-  const segW = Math.floor((totalInner - segGap * (maxHp - 1)) / maxHp);
-  const segH = isLarge ? 8 : 5;
-  for (let i = 0; i < maxHp; i++) {
-    const sx = x + 7 + i * (segW + segGap);
-    ctx.fillStyle = i < hp ? '#e83428' : '#3a1b1b';
-    ctx.fillRect(sx, y + 13, segW, segH);
-    if (i < hp) {
-      ctx.fillStyle = '#ff8c7a';
-      ctx.fillRect(sx, y + 13, segW, 2);
-    }
-  }
-}
-
 function drawMinimap(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   const mw = 64;
   const mh = 38;
@@ -1331,19 +1532,42 @@ function drawMinimap(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
       ctx.fillRect(mx + px(m.x * sx), my + px(m.y * sy), 2, 2);
     }
   } else if (s.locationId === 'dun') {
-    for (const pl of s.plates) {
-      ctx.fillStyle = pl.lit ? '#7dff8e' : '#f8cc28';
-      ctx.fillRect(mx + px(pl.x * sx), my + px(pl.y * sy), 3, 3);
+    for (const lv of s.dunFort.levers) {
+      ctx.fillStyle = lv.pulled ? '#7dff8e' : '#f8cc28';
+      ctx.fillRect(mx + px(lv.x * sx) - 1, my + px(lv.y * sy) - 1, 3, 3);
+    }
+    ctx.fillStyle = '#ff4d4d';
+    for (const boar of s.dunFort.boars) {
+      ctx.fillRect(mx + px(boar.x * sx), my + px(boar.y * sy), 2, 2);
     }
   } else if (s.locationId === 'uisneach') {
     for (const b of s.braziers) {
       ctx.fillStyle = b.lit ? '#7dff8e' : '#ff8a2b';
-      ctx.fillRect(mx + px(b.x * sx), my + px(b.y * sy), 3, 3);
+      ctx.fillRect(mx + px(b.x * sx) - 1, my + px(b.y * sy) - 1, 3, 3);
     }
   } else if (s.locationId === 'rathcroghan') {
     for (const r of s.runeSwitches) {
       ctx.fillStyle = r.lit ? '#f8cc28' : '#80e5ff';
       ctx.fillRect(mx + px(r.x * sx), my + px(r.y * sy), 3, 3);
+    }
+  } else if (s.locationId === 'cashel') {
+    if (s.cashelBoss.crystal.active) {
+      ctx.fillStyle = '#5ef2ff';
+      ctx.fillRect(
+        mx + px(s.cashelBoss.crystal.x * sx) - 1,
+        my + px(s.cashelBoss.crystal.y * sy) - 1,
+        3,
+        3
+      );
+    }
+    if (s.cashelBoss.minion.active) {
+      ctx.fillStyle = '#ff9829';
+      ctx.fillRect(
+        mx + px(s.cashelBoss.minion.x * sx) - 1,
+        my + px(s.cashelBoss.minion.y * sy) - 1,
+        3,
+        3
+      );
     }
   } else if (s.collectibles.length > 0) {
     for (const c of s.collectibles) {
@@ -1363,9 +1587,9 @@ function drawMinimap(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   } else if (s.locationId === 'rathcroghan' && !s.guardian.defeated) {
     ctx.fillStyle = '#ff3b30';
     ctx.fillRect(mx + px(s.guardian.x * sx) - 1, my + px(s.guardian.y * sy) - 1, 4, 4);
-  } else if (s.locationId === 'cashel' && s.champion.state !== 'bow') {
+  } else if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
     ctx.fillStyle = '#ff3b30';
-    ctx.fillRect(mx + px(s.champion.x * sx) - 1, my + px(s.champion.y * sy) - 1, 4, 4);
+    ctx.fillRect(mx + px(s.cashelBoss.x * sx) - 1, my + px(s.cashelBoss.y * sy) - 1, 4, 4);
   }
 
   // Player white dot
