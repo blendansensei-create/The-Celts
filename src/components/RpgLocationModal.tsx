@@ -11,6 +11,8 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { setMusicLowHealth } from '../utils/chiptuneEngine';
+import { NowPlayingLabel } from './NowPlayingLabel';
 import {
   CROAGH_QUIZ_QUESTIONS,
   LOCATION_INTERACTABLES,
@@ -418,6 +420,11 @@ export function RpgLocationModal({
   const windSfxCooldownRef = useRef(0);
   const boulderIdRef = useRef(1);
   const extraTimersRef = useRef({ cashelCycleCount: 0, spearId: 1 });
+
+  useEffect(() => {
+    setMusicLowHealth(hearts === 1);
+    return () => setMusicLowHealth(false);
+  }, [hearts]);
 
   // Multi-touch pointer sets for Surface Pro D-pad + keyboard
   const upPtrs = useRef<Set<number>>(new Set());
@@ -1452,6 +1459,7 @@ export function RpgLocationModal({
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
 
+            <NowPlayingLabel muted={muted} />
             <button
               type="button"
               onClick={onToggleMute}

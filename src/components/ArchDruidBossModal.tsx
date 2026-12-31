@@ -11,6 +11,8 @@ import {
   playRetroStart,
   playRetroTorc,
 } from '../utils/retroAudio';
+import { setMusicLowHealth } from '../utils/chiptuneEngine';
+import { NowPlayingLabel } from './NowPlayingLabel';
 
 interface ArchDruidBossModalProps {
   muted: boolean;
@@ -390,6 +392,11 @@ export function ArchDruidBossModal({
     'THE ARCH-DRUID SUMMONS THE TRIAL OF WISDOM! ANSWER CORRECTLY TO STRIKE WITH CELTIC LIGHTNING!'
   );
 
+  useEffect(() => {
+    setMusicLowHealth(hearts === 1);
+    return () => setMusicLowHealth(false);
+  }, [hearts]);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const timerRef = useRef<number | null>(null);
   const animRef = useRef<StageAnimState>({
@@ -690,6 +697,7 @@ export function ArchDruidBossModal({
 
           {/* Audio Mute & Return to Map Controls */}
           <div className="flex items-center gap-1.5 shrink-0">
+            <NowPlayingLabel muted={muted} />
             <button
               type="button"
               onClick={onToggleMute}

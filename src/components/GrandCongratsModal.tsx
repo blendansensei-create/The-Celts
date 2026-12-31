@@ -3,6 +3,7 @@ import { Award, Map as MapIcon, Sparkles, Volume2, VolumeX } from 'lucide-react'
 import { RPG_LOCATIONS } from './rpg/rpgData';
 import { RelicPixelIcon } from './rpg/RelicArtwork';
 import { playRetroStageClear, playRetroStart, playRetroTorc } from '../utils/retroAudio';
+import { NowPlayingLabel } from './NowPlayingLabel';
 
 interface GrandCongratsModalProps {
   muted: boolean;
@@ -154,15 +155,18 @@ export function GrandCongratsModal({
       >
         {/* Golden Triumph Header */}
         <div className="relative px-4 sm:px-6 pt-5 pb-3.5 bg-gradient-to-b from-[#1a2b4f] to-[#0b152c] border-b-2 border-[#f8cc28] text-center shrink-0">
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Unmute music and sound' : 'Mute music and sound'}
-            title={muted ? 'Unmute music and sound' : 'Mute music and sound'}
-            className="absolute right-3 top-3 w-9 h-9 bg-[#14223d] hover:bg-[#233863] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
-          >
-            {muted ? <VolumeX className="w-4 h-4 text-[#ff8888]" /> : <Volume2 className="w-4 h-4 text-[#7dff8e]" />}
-          </button>
+          <div className="absolute right-3 top-3 flex items-center gap-1.5">
+            <NowPlayingLabel muted={muted} />
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute music and sound' : 'Mute music and sound'}
+              title={muted ? 'Unmute music and sound' : 'Mute music and sound'}
+              className="w-9 h-9 bg-[#14223d] hover:bg-[#233863] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
+            >
+              {muted ? <VolumeX className="w-4 h-4 text-[#ff8888]" /> : <Volume2 className="w-4 h-4 text-[#7dff8e]" />}
+            </button>
+          </div>
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#000000]/80 border-2 border-[#f8cc28] text-[#7dff8e] text-[10px] sm:text-xs font-bold uppercase tracking-[0.1em]">
             <Award className="w-4 h-4 text-[#f8cc28]" />
             <span>12 / 12 ANCIENT RELICS COLLECTED!</span>

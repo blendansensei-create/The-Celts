@@ -1,31 +1,67 @@
-// Zero-dependency 100% offline Web Audio API Chiptune & Dreamy Ambient Sequencer
-// Features warm filtered square leads, triangle bass, soft noise drums,
-// lush detuned sine+triangle ambient pads (lowpass 800-1150Hz), and a DelayNode shimmer harp bus.
-// Safe for locked-down school tablets: initializes/resumes on first user gesture and never throws.
+// Zero-dependency 100% offline Multi-Style Web Audio API Chiptune & Ambient Synthesizer
+// Voices:
+//   - Dreamy Ambient Pad (detuned sine+triangle -> warm 800-1200Hz lowpass) & DelayNode Echo Harp
+//   - Cozy Acoustic-Style Triangle Folk Plucks over a warm low hearth pad
+//   - Bouncy NES Staccato Square Lead & Playful Triangle Bass
+//   - Scary Horror Palette (deep heartbeat sine sub-bass, LFO-vibrato ghost theremin on m2/tritone,
+//     creeping music-box chimes with dark echo, and tense dissonant stabs)
+//   - 8-Bit Action Rock & Dark 16-Bit Heavy Metal Guitar (dual detuned sawtooth -> WaveShaperNode
+//     overdrive/distortion + fast double-kick pitch-drop drums, noise snare & hi-hat)
+//   - 8-Bit Sea Shanty & Fast Platformer Sprint
+// Supports dynamic +15% low-health tempo boost (1 Heart), clean track-switch node cleanup,
+// classroom-friendly level-matched master volume, and one-tap Mute/Unmute.
 
 export type MusicTrackId =
   | 'title_overworld'
-  | 'dreamy_ambient'
   | 'cozy_fireside'
+  | 'dreamy_ambient'
   | 'upbeat_puzzle'
+  | 'horror'
   | 'action_rock'
-  | 'boss'
+  | 'heavy_metal'
+  | 'sea_shanty'
+  | 'celtic_dash'
   | 'victory';
 
-type LeadVoiceKind = 'square' | 'shimmer_harp' | 'folk_pluck' | 'rock_lead';
+export const MUSIC_TRACK_LABELS: Record<MusicTrackId, string> = {
+  title_overworld: 'Celtic Folk Jig',
+  cozy_fireside: 'Cozy Fireside Folk',
+  dreamy_ambient: 'Dreamy Ambience',
+  upbeat_puzzle: 'Quirky NES Puzzle',
+  horror: 'Spooky Horror',
+  action_rock: '8-Bit Action Rock',
+  heavy_metal: 'Heavy Metal Boss',
+  sea_shanty: '8-Bit Sea Shanty',
+  celtic_dash: 'Platformer Sprint',
+  victory: 'Victory Fanfare',
+};
+
+type LeadVoiceKind =
+  | 'square'
+  | 'bouncy_nes'
+  | 'shimmer_harp'
+  | 'folk_pluck'
+  | 'rock_lead'
+  | 'metal_guitar'
+  | 'horror_theremin';
 
 interface TrackData {
   bpm: number;
-  stepsPerBeat: number; // 2 = eighth notes, 3 = triplet/jig
+  stepsPerBeat: number; // 2 = eighth notes, 3 = triplet/jig, 4 = sixteenth notes
   leadVoice: LeadVoiceKind;
-  lead: Array<number | null>; // MIDI note numbers (null = rest)
-  harmony?: Array<number | null>; // Optional quiet second voice
-  padChords?: Array<number[] | null>; // Optional slow-blooming Major 7th / add9 ambient pad chords
-  padSteps?: number; // Duration in steps for each ambient pad chord
-  padCutoffHz?: number; // Warm low-pass cutoff (800Hz–1200Hz)
+  trackTrim: number; // Per-track classroom level-matching trim (0.65..1.15)
+  lead: Array<number | null>; // MIDI note numbers
+  harmony?: Array<number | null>; // Optional second voice (or metal chug / music-box chimes)
+  padChords?: Array<number[] | null>; // Ambient pad chords OR horror dissonant stabs
+  padSteps?: number;
+  padCutoffHz?: number;
   padGain?: number;
-  bass: Array<number | null>; // Triangle bass MIDI notes
-  perc: Array<'' | 'K' | 'S' | 'H'>; // K = soft kick, S = soft snare, H = soft hi-hat (empty for dreamy/fireside)
+  isHorrorStabs?: boolean; // When true, padChords trigger eerie dissonant stabs instead of lush pads
+  isMusicBoxHarmony?: boolean; // When true, harmony triggers creeping dark-echo music-box chimes
+  isMetalChug?: boolean; // When true, bass triggers heavy distorted palm-muted E-Phrygian power chords
+  bass: Array<number | null>; // Triangle bass OR heartbeat sine sub-bass
+  isHeartbeatBass?: boolean;
+  perc: Array<'' | 'K' | 'S' | 'H' | 'D'>; // K=kick, D=double-kick 16th pair, S=snare, H=hi-hat
   leadGain: number;
   bassGain: number;
   percGain: number;
@@ -35,18 +71,26 @@ function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-// MIDI reference:
-// C3=48 D3=50 E3=52 F3=53 G3=55 A3=57 B3=59
-// C4=60 D4=62 E4=64 F4=65 F#4=66 G4=67 A4=69 B4=71
-// C5=72 C#5=73 D5=74 E5=76 F5=77 F#5=78 G5=79 A5=81 B5=83
-// C6=84 D6=86 E6=88 F6=89 G6=91
+/** Soft symmetrical overdrive curve for 16-bit heavy metal guitar clarity at classroom volume */
+function createOverdriveCurve(amount = 28): Float32Array<ArrayBuffer> {
+  const samples = 512;
+  const buffer = new ArrayBuffer(samples * 4);
+  const curve = new Float32Array(buffer);
+  const deg = Math.PI / 180;
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / samples - 1;
+    curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
 
 const TRACKS: Record<MusicTrackId, TrackData> = {
-  // 1. TITLE & OVERWORLD MAP: Upbeat heroic Celtic jig in D Dorian (untouched)
+  // 1. TITLE & OVERWORLD MAP: Heroic, upbeat 6/8 Celtic folk jig in D Dorian
   title_overworld: {
     bpm: 118,
     stepsPerBeat: 3,
     leadVoice: 'square',
+    trackTrim: 0.95,
     leadGain: 0.044,
     bassGain: 0.068,
     percGain: 0.032,
@@ -92,84 +136,18 @@ const TRACKS: Record<MusicTrackId, TrackData> = {
     ],
   },
 
-  // 2. DREAMY & RELAXED ANCIENT AMBIENCE (Newgrange, Druid's Gate, Hill of Tara)
-  // Lush SNES-inspired floating Major-7th & add9 warm pads + echoing crystalline harp/bells, ZERO drums
-  dreamy_ambient: {
-    bpm: 66,
-    stepsPerBeat: 2,
-    leadVoice: 'shimmer_harp',
-    leadGain: 0.036,
-    bassGain: 0.044,
-    percGain: 0,
-    padSteps: 8,
-    padCutoffHz: 940,
-    padGain: 0.038,
-    // 64 steps = 8 floating slow bars of Cmaj9 -> Fmaj7 -> Am9 -> Gadd9 -> Fmaj9 -> Em7 -> Dm9 -> Gadd9
-    padChords: [
-      // Bar 1: Cmaj9 (C4, E4, G4, B4, D5)
-      [60, 64, 67, 71], null, null, null, null, null, null, null,
-      // Bar 2: Fmaj7(add9) (F3, C4, E4, G4)
-      [53, 60, 64, 67], null, null, null, null, null, null, null,
-      // Bar 3: Am9 (A3, E4, G4, B4)
-      [57, 64, 67, 71], null, null, null, null, null, null, null,
-      // Bar 4: G6/add9 (G3, D4, E4, A4)
-      [55, 62, 64, 69], null, null, null, null, null, null, null,
-      // Bar 5: Fmaj9 (F3, A3, E4, G4)
-      [53, 57, 64, 67], null, null, null, null, null, null, null,
-      // Bar 6: Em7 (E3, B3, D4, G4)
-      [52, 59, 62, 67], null, null, null, null, null, null, null,
-      // Bar 7: Dm9 (D3, A3, C4, E4)
-      [50, 57, 60, 64], null, null, null, null, null, null, null,
-      // Bar 8: G(add9) (G3, B3, D4, A4)
-      [55, 59, 62, 69], null, null, null, null, null, null, null,
-    ],
-    // Crystalline Fairy-Fountain / Aquatic-Ambience high-register drifting harp & bell notes
-    lead: [
-      // Bar 1 (Cmaj9 shimmer)
-      76, null, 79, null, 83, null, 86, null,
-      // Bar 2 (Fmaj7 float)
-      84, null, 79, null, 76, null, null, 79,
-      // Bar 3 (Am9 gentle drift)
-      83, null, 79, null, 76, null, 74, null,
-      // Bar 4 (Gadd9 open horizon)
-      76, null, 79, null, 81, null, null, null,
-      // Bar 5 (Fmaj9 high bell cascade)
-      88, null, 86, null, 84, null, 79, null,
-      // Bar 6 (Em7 glassy ripple)
-      83, null, 79, null, 76, null, 74, null,
-      // Bar 7 (Dm9 soft longing)
-      76, null, 79, null, 81, null, 76, null,
-      // Bar 8 (Gadd9 peaceful sigh)
-      74, null, 79, null, 83, null, null, null,
-    ],
-    // Ultra-soft deep triangle root swells once per bar
-    bass: [
-      48, null, null, null, null, null, null, null,
-      41, null, null, null, null, null, null, null,
-      45, null, null, null, null, null, null, null,
-      43, null, null, null, null, null, null, null,
-      41, null, null, null, null, null, null, null,
-      40, null, null, null, null, null, null, null,
-      50, null, null, null, null, null, null, null,
-      43, null, null, null, null, null, null, null,
-    ],
-    // Zero drums on the dreamy ambient track!
-    perc: Array(64).fill('') as Array<'' | 'K' | 'S' | 'H'>,
-  },
-
-  // 3. COZY RELAXED FIRESIDE (Location 1 — The Roundhouse)
-  // Gentle acoustic-style triangle folk plucks over a warm low-pass hearth pad, zero harsh drums
+  // 2. LOCATION 1 (THE ROUNDHOUSE): Cozy, relaxed fireside folk plucks over a warm low pad
   cozy_fireside: {
     bpm: 84,
     stepsPerBeat: 2,
     leadVoice: 'folk_pluck',
+    trackTrim: 1.0,
     leadGain: 0.048,
     bassGain: 0.052,
     percGain: 0,
     padSteps: 8,
-    padCutoffHz: 820,
+    padCutoffHz: 840,
     padGain: 0.032,
-    // Warm G major / add9 hearthside progression (Gadd9 -> Em7 -> Cadd9 -> D6/G)
     padChords: [
       [55, 59, 62, 69], null, null, null, null, null, null, null,
       [52, 59, 62, 67], null, null, null, null, null, null, null,
@@ -180,23 +158,14 @@ const TRACKS: Record<MusicTrackId, TrackData> = {
       [57, 60, 64, 67], null, null, null, null, null, null, null,
       [50, 57, 62, 67], null, null, null, null, null, null, null,
     ],
-    // Unhurried Celtic folk finger-picking melody on warm acoustic triangle
     lead: [
-      // Bar 1 (Gadd9)
       67, 71, 74, 71, 76, null, 74, 71,
-      // Bar 2 (Em7)
       71, 74, 79, 76, 74, null, 71, null,
-      // Bar 3 (Cadd9)
       72, 74, 76, 79, 76, null, 74, 72,
-      // Bar 4 (D)
       74, 71, 69, null, 71, 74, 69, null,
-      // Bar 5 (Gadd9 cozy lift)
       67, 71, 74, 79, 81, null, 79, 74,
-      // Bar 6 (Cadd9 warm glow)
       76, 79, 76, 74, 72, null, 74, 76,
-      // Bar 7 (Am7 gentle sway)
       74, 72, 71, 69, 71, null, 74, null,
-      // Bar 8 (Dsus -> G home)
       71, 69, 67, null, 74, null, 67, null,
     ],
     bass: [
@@ -209,31 +178,72 @@ const TRACKS: Record<MusicTrackId, TrackData> = {
       45, null, null, null, 52, null, null, null,
       50, null, null, null, 43, null, null, null,
     ],
-    perc: Array(64).fill('') as Array<'' | 'K' | 'S' | 'H'>,
+    perc: Array(64).fill('') as Array<'' | 'K' | 'S' | 'H' | 'D'>,
   },
 
-  // 4. FUN & UPBEAT PUZZLE GROOVE (Navan Fort & Rock of Cashel)
-  // Cheerful bouncy Celtic puzzle melody in G major with crisp walking bass & light rhythm
-  upbeat_puzzle: {
-    bpm: 114,
+  // 3. LOCATION 4 (NEWGRANGE): Slow, dreamy & relaxed ancient ambience (Maj7/add9 pads + echoing harp)
+  dreamy_ambient: {
+    bpm: 66,
     stepsPerBeat: 2,
-    leadVoice: 'square',
-    leadGain: 0.04,
-    bassGain: 0.064,
-    percGain: 0.026,
+    leadVoice: 'shimmer_harp',
+    trackTrim: 1.05,
+    leadGain: 0.038,
+    bassGain: 0.044,
+    percGain: 0,
+    padSteps: 8,
+    padCutoffHz: 960,
+    padGain: 0.038,
+    padChords: [
+      [60, 64, 67, 71], null, null, null, null, null, null, null,
+      [53, 60, 64, 67], null, null, null, null, null, null, null,
+      [57, 64, 67, 71], null, null, null, null, null, null, null,
+      [55, 62, 64, 69], null, null, null, null, null, null, null,
+      [53, 57, 64, 67], null, null, null, null, null, null, null,
+      [52, 59, 62, 67], null, null, null, null, null, null, null,
+      [50, 57, 60, 64], null, null, null, null, null, null, null,
+      [55, 59, 62, 69], null, null, null, null, null, null, null,
+    ],
     lead: [
-      // Playful bouncy G major hook
+      76, null, 79, null, 83, null, 86, null,
+      84, null, 79, null, 76, null, null, 79,
+      83, null, 79, null, 76, null, 74, null,
+      76, null, 79, null, 81, null, null, null,
+      88, null, 86, null, 84, null, 79, null,
+      83, null, 79, null, 76, null, 74, null,
+      76, null, 79, null, 81, null, 76, null,
+      74, null, 79, null, 83, null, null, null,
+    ],
+    bass: [
+      48, null, null, null, null, null, null, null,
+      41, null, null, null, null, null, null, null,
+      45, null, null, null, null, null, null, null,
+      43, null, null, null, null, null, null, null,
+      41, null, null, null, null, null, null, null,
+      40, null, null, null, null, null, null, null,
+      50, null, null, null, null, null, null, null,
+      43, null, null, null, null, null, null, null,
+    ],
+    perc: Array(64).fill('') as Array<'' | 'K' | 'S' | 'H' | 'D'>,
+  },
+
+  // 4. LOCATION 6 (NAVAN FORT) & LOCATION 12 (ROCK OF CASHEL): Fun, quirky, toe-tapping NES puzzle music
+  upbeat_puzzle: {
+    bpm: 116,
+    stepsPerBeat: 2,
+    leadVoice: 'bouncy_nes',
+    trackTrim: 0.94,
+    leadGain: 0.042,
+    bassGain: 0.064,
+    percGain: 0.025,
+    lead: [
       79, null, 76, 79, 83, null, 81, 79,
-      76, 74, 76, 79, 74, null, null, null,
-      // Bright C -> D skip
+      76, 74, 76, 79, 74, null, 71, null,
       76, null, 79, 81, 83, null, 79, 76,
-      78, 81, 86, 81, 79, null, null, null,
-      // Cheeky high motif
+      78, 81, 86, 81, 79, null, 74, null,
       83, 86, 83, 81, 79, null, 76, 79,
       81, 83, 81, 79, 76, null, 74, null,
-      // Crisp cheerful resolution
       76, 79, 81, 83, 86, null, 81, 78,
-      79, null, 74, 79, 79, null, null, null,
+      79, null, 74, 79, 83, null, null, null,
     ],
     harmony: [
       74, null, 71, 74, 79, null, 76, 74,
@@ -243,7 +253,7 @@ const TRACKS: Record<MusicTrackId, TrackData> = {
       79, 81, 79, 76, 74, null, 72, 74,
       76, 79, 76, 74, 72, null, 71, null,
       72, 74, 76, 79, 81, null, 78, 74,
-      74, null, 71, 74, 74, null, null, null,
+      74, null, 71, 74, 79, null, null, null,
     ],
     bass: [
       43, null, 50, null, 47, null, 50, null,
@@ -267,26 +277,93 @@ const TRACKS: Record<MusicTrackId, TrackData> = {
     ],
   },
 
-  // 5. ACTION ROCK ADVENTURE (Dún Aonghasa, Hill of Uisneach, Grianán of Aileach, Croagh Patrick)
-  // Energetic Celtic action-rock groove in E minor with punchy lead & driving rhythm
+  // 5. LOCATION 2 (DRUID'S GATE), LOCATION 3 (HILL OF TARA), & LOCATION 9 (RATHCROGHAN 3D BOSS):
+  // Scary / tense horror palette: muffled heartbeat sub-bass, eerie LFO ghost theremin on m2/tritone,
+  // creeping music-box chimes with dark echo, and tense dissonant stabs.
+  horror: {
+    bpm: 88,
+    stepsPerBeat: 2,
+    leadVoice: 'horror_theremin',
+    trackTrim: 0.96,
+    leadGain: 0.036,
+    bassGain: 0.095,
+    percGain: 0,
+    isHeartbeatBass: true,
+    isHorrorStabs: true,
+    isMusicBoxHarmony: true,
+    padGain: 0.038,
+    // Eerie detuned ghost theremin creeping across minor-2nd (E5-F5) & tritone (E5-Bb5 / B4-F5)
+    lead: [
+      // Bar 1: ominous E5 -> F5 minor-2nd creep
+      76, null, null, null, 77, null, null, null,
+      // Bar 2: tritone drop to Bb4 -> haunting hold
+      70, null, null, null, null, null, 71, null,
+      // Bar 3: rising chromatic dread E5 -> F5 -> Bb5 tritone peak
+      76, null, null, 77, 82, null, null, null,
+      // Bar 4: chilling fall back to A4 -> E5
+      81, null, null, null, 76, null, null, null,
+      // Bar 5: ghostly silence + sudden high tritone whisper
+      null, null, null, null, 83, null, 82, null,
+      // Bar 6: minor-2nd moan F5 -> E5
+      77, null, null, null, 76, null, null, null,
+      // Bar 7: dark descent C5 -> B4 -> Bb4
+      72, null, 71, null, 70, null, null, null,
+      // Bar 8: hollow fade to E4
+      64, null, null, null, null, null, null, null,
+    ],
+    // Creeping music-box chimes echoing softly in the shadows
+    harmony: [
+      null, null, 88, null, null, null, 89, null,
+      null, null, 82, null, null, null, null, 83,
+      null, null, 88, null, null, 89, null, null,
+      null, 82, null, null, 83, null, null, null,
+      88, null, 89, null, null, null, 94, null,
+      null, null, 89, null, 88, null, null, null,
+      null, 84, null, 83, null, 82, null, null,
+      88, null, null, null, null, null, 89, null,
+    ],
+    // Tense dissonant minor-2nd / tritone stabs on key moments
+    padChords: [
+      null, null, null, null, null, null, null, null,
+      [52, 53, 58], null, null, null, null, null, null, null,
+      null, null, null, null, null, null, null, null,
+      [52, 58, 64], null, null, null, null, null, null, null,
+      null, null, null, null, [53, 59, 65], null, null, null,
+      null, null, null, null, null, null, null, null,
+      [52, 53, 58], null, null, null, [50, 56, 62], null, null, null,
+      null, null, null, null, null, null, null, null,
+    ],
+    // Deep muffled heartbeat sub-bass: thump-thump ... pause ... thump-thump ... pause ...
+    bass: [
+      36, null, 36, null, null, null, null, null,
+      36, null, 36, null, null, null, null, null,
+      36, null, 36, null, null, null, null, null,
+      36, null, 36, null, null, null, null, null,
+      36, null, 36, null, null, null, null, null,
+      36, null, 36, null, null, null, null, null,
+      36, null, 36, null, null, null, null, null,
+      36, null, 36, null, null, null, null, null,
+    ],
+    perc: Array(64).fill('') as Array<'' | 'K' | 'S' | 'H' | 'D'>,
+  },
+
+  // 6. LOCATION 7 (DÚN AONGHASA), 8 (UISNEACH), 10 (GRIANÁN), 11 (CROAGH PATRICK):
+  // Driving, fast-tempo 8-bit retro action rock
   action_rock: {
-    bpm: 136,
+    bpm: 138,
     stepsPerBeat: 2,
     leadVoice: 'rock_lead',
+    trackTrim: 0.9,
     leadGain: 0.044,
     bassGain: 0.07,
     percGain: 0.034,
     lead: [
-      // Driving E-minor Celtic rock riff
       76, 76, 79, 76, 83, 81, 79, 76,
       74, 76, 79, 81, 79, null, 76, null,
-      // Heroic C -> D power climb
       79, 79, 83, 81, 79, 76, 74, 76,
       78, 81, 83, 86, 83, null, 79, null,
-      // High soaring cliffside phrase
       88, 88, 86, 83, 81, 79, 83, 81,
       79, 76, 79, 83, 81, null, 79, 76,
-      // Tight rock cadence
       74, 76, 79, 81, 83, 81, 79, 78,
       76, null, 79, null, 83, null, null, null,
     ],
@@ -322,61 +399,176 @@ const TRACKS: Record<MusicTrackId, TrackData> = {
     ],
   },
 
-  // 6. HEAVY METAL BOSS SHRED (Giant's Causeway, Rathcroghan, Arch-Druid — intact)
-  boss: {
-    bpm: 152,
+  // 7. LOCATION 5 (GIANT'S CAUSEWAY) & FINAL BOSS (THE ARCH-DRUID):
+  // Dark, ominous 16-bit heavy metal shred in E Phrygian / tritone with WaveShaper overdrive & double-kick drums
+  heavy_metal: {
+    bpm: 154,
     stepsPerBeat: 2,
-    leadVoice: 'rock_lead',
-    leadGain: 0.046,
-    bassGain: 0.072,
-    percGain: 0.038,
+    leadVoice: 'metal_guitar',
+    trackTrim: 0.76, // Level-matched carefully so distorted guitar matches classroom comfort!
+    isMetalChug: true,
+    leadGain: 0.044,
+    bassGain: 0.056,
+    percGain: 0.042,
+    // Fierce E Phrygian (E-F-G-A-B-C-D) + ominous Bb tritone shred melody
     lead: [
-      74, 74, 77, 74, 81, 79, 77, 76,
-      74, null, 74, 77, 79, 81, 82, 81,
-      77, 77, 81, 77, 84, 82, 81, 79,
-      76, 79, 81, 84, 86, null, 81, null,
-      86, 86, 84, 82, 81, 79, 77, 76,
-      74, 77, 81, 86, 84, 81, 79, 77,
-      76, 79, 81, 79, 77, 76, 74, 73,
-      74, null, 81, null, 86, null, null, null,
+      // Bar 1: E5 -> F5 Phrygian bite -> tritone Bb5 -> B5
+      76, 76, 77, 76, 82, 83, 79, 77,
+      // Bar 2: menacing chromatic run
+      76, null, 76, 77, 79, 82, 83, 84,
+      // Bar 3: relentless shred climb
+      88, 88, 89, 88, 84, 83, 82, 79,
+      // Bar 4: brutal tritone drop & turnaround
+      77, 79, 82, 83, 88, null, 82, null,
+      // Bar 5: soaring dark solo phrase
+      88, 89, 88, 84, 83, 82, 79, 77,
+      // Bar 6: E Phrygian gallop
+      76, 79, 83, 88, 84, 83, 79, 77,
+      // Bar 7: dark Bb -> A -> G -> F shred descent
+      82, 81, 79, 77, 76, 77, 79, 77,
+      // Bar 8: slamming E power finish
+      76, null, 82, null, 88, null, null, null,
     ],
-    harmony: [
-      69, null, 74, null, 77, 76, 74, 72,
-      69, null, 69, 74, 76, 77, 79, 77,
-      74, null, 77, null, 79, 77, 76, 74,
-      72, 76, 79, 79, 81, null, 76, null,
-      81, null, 79, 77, 77, 76, 74, 72,
-      69, 74, 77, 81, 79, 77, 76, 74,
-      73, null, 76, null, 73, null, 69, 69,
-      69, null, 74, null, 81, null, null, null,
-    ],
+    // Palm-muted heavy distorted power-chord root chugs (E2=40, F2=41, G2=43, Bb2=46, B2=47, C3=48)
     bass: [
-      50, 62, 50, 62, 50, 62, 50, 57,
-      50, 62, 50, 62, 48, 60, 48, 55,
-      46, 58, 46, 58, 48, 60, 48, 60,
-      48, 60, 50, 62, 45, 57, 45, 57,
-      50, 62, 50, 62, 48, 60, 48, 60,
-      46, 58, 46, 58, 43, 55, 43, 55,
-      45, 57, 45, 57, 45, 57, 49, 57,
-      50, 62, 50, 57, 50, null, 45, null,
+      40, 40, 40, 41, 40, 40, 46, 47,
+      40, 40, 40, 41, 43, 46, 47, 48,
+      40, 40, 41, 40, 48, 47, 46, 43,
+      41, 41, 46, 46, 47, 47, 46, 41,
+      40, 40, 40, 48, 47, 46, 43, 41,
+      40, 40, 43, 40, 48, 47, 43, 41,
+      46, 46, 45, 45, 43, 43, 41, 41,
+      40, 40, 46, 46, 40, null, 41, null,
     ],
+    // Double-kick ('D') + thunderous snare & hi-hat metal drumming
     perc: [
-      'K', 'H', 'S', 'H', 'K', 'H', 'S', 'H',
-      'K', 'H', 'S', 'H', 'K', 'K', 'S', 'H',
-      'K', 'H', 'S', 'H', 'K', 'H', 'S', 'H',
-      'K', 'H', 'S', 'K', 'S', 'H', 'S', 'S',
-      'K', 'H', 'S', 'H', 'K', 'H', 'S', 'H',
-      'K', 'H', 'S', 'H', 'K', 'K', 'S', 'H',
-      'K', 'H', 'S', 'H', 'K', 'H', 'S', 'S',
-      'K', 'H', 'S', 'K', 'K', 'H', 'S', '',
+      'D', 'H', 'S', 'H', 'D', 'H', 'S', 'H',
+      'D', 'H', 'S', 'K', 'D', 'K', 'S', 'H',
+      'D', 'H', 'S', 'H', 'D', 'H', 'S', 'H',
+      'D', 'K', 'S', 'K', 'D', 'S', 'S', 'H',
+      'D', 'H', 'S', 'H', 'D', 'H', 'S', 'H',
+      'D', 'H', 'S', 'K', 'D', 'K', 'S', 'H',
+      'D', 'K', 'S', 'H', 'D', 'K', 'S', 'S',
+      'D', 'H', 'S', 'D', 'K', 'H', 'S', '',
     ],
   },
 
-  // 7. VICTORY / CONGRATULATIONS: Triumphant celebratory D-major fanfare loop (untouched)
+  // 8. SCOTLAND BOAT CROSSING: Upbeat 8-bit Celtic Sea Shanty bounce (6/8 rollicking rhythm in G major)
+  sea_shanty: {
+    bpm: 122,
+    stepsPerBeat: 3,
+    leadVoice: 'bouncy_nes',
+    trackTrim: 0.94,
+    leadGain: 0.044,
+    bassGain: 0.068,
+    percGain: 0.03,
+    lead: [
+      // Bar 1-2: "Heave ho!" G major sea shanty hook
+      74, 79, 79, 79, 81, 83,
+      83, 81, 79, 78, 76, 74,
+      // Bar 3-4: C -> D rolling wave answer
+      76, 79, 81, 83, 81, 79,
+      78, 76, 74, 74, null, 74,
+      // Bar 5-6: High sea-spray chorus
+      83, 86, 86, 86, 83, 81,
+      79, 81, 83, 79, 76, 74,
+      // Bar 7-8: Land ahoy! G major home cadence
+      76, 79, 81, 83, 81, 78,
+      79, null, 74, 79, null, null,
+    ],
+    harmony: [
+      71, 74, 74, 74, 76, 79,
+      79, 76, 74, 74, 72, 71,
+      72, 74, 76, 79, 76, 74,
+      74, 72, 71, 71, null, null,
+      79, 81, 81, 81, 79, 76,
+      74, 76, 79, 74, 72, 71,
+      72, 74, 76, 79, 76, 74,
+      74, null, 71, 74, null, null,
+    ],
+    bass: [
+      43, null, 50, 43, null, 50,
+      43, null, 50, 50, null, 45,
+      48, null, 55, 43, null, 50,
+      50, null, 57, 50, null, 45,
+      43, null, 50, 43, null, 50,
+      48, null, 55, 43, null, 50,
+      48, null, 55, 50, null, 57,
+      43, null, 50, 43, null, null,
+    ],
+    perc: [
+      'K', '', 'H', 'S', '', 'H',
+      'K', '', 'H', 'S', '', 'H',
+      'K', '', 'H', 'S', '', 'H',
+      'K', 'H', 'S', 'K', '', '',
+      'K', '', 'H', 'S', '', 'H',
+      'K', '', 'H', 'S', '', 'H',
+      'K', '', 'H', 'S', 'H', 'H',
+      'K', 'H', 'S', 'K', '', '',
+    ],
+  },
+
+  // 9. CELTIC DASH: Fast, joyful NES platformer sprint track in C Major
+  celtic_dash: {
+    bpm: 146,
+    stepsPerBeat: 2,
+    leadVoice: 'bouncy_nes',
+    trackTrim: 0.92,
+    leadGain: 0.044,
+    bassGain: 0.068,
+    percGain: 0.032,
+    lead: [
+      // Bright Mario-inspired joyful jumping hook
+      76, 76, null, 76, null, 72, 76, null,
+      79, null, null, null, 67, null, null, null,
+      // Playful syncopated sprint
+      72, null, 76, 79, 81, null, 79, 76,
+      74, 76, 79, 83, 81, null, 79, null,
+      // High triumphant platform leap
+      84, null, 83, 81, 79, null, 76, 79,
+      81, 83, 84, 86, 84, null, 79, null,
+      // Fast joyful loop turnaround
+      76, 79, 81, 84, 83, 81, 79, 74,
+      72, null, 76, 79, 84, null, null, null,
+    ],
+    harmony: [
+      72, 72, null, 72, null, 67, 72, null,
+      74, null, null, null, 62, null, null, null,
+      67, null, 72, 74, 76, null, 74, 72,
+      71, 72, 74, 79, 76, null, 74, null,
+      79, null, 79, 76, 74, null, 72, 74,
+      76, 79, 79, 83, 79, null, 74, null,
+      72, 74, 76, 79, 79, 76, 74, 71,
+      67, null, 72, 74, 79, null, null, null,
+    ],
+    bass: [
+      48, null, 55, null, 48, null, 55, null,
+      43, null, 50, null, 43, null, 47, null,
+      48, null, 55, null, 41, null, 48, null,
+      43, null, 50, null, 43, null, 50, null,
+      48, null, 55, null, 45, null, 52, null,
+      41, null, 48, null, 43, null, 50, null,
+      48, null, 55, null, 43, null, 50, null,
+      48, null, 55, null, 48, null, 55, null,
+    ],
+    perc: [
+      'K', 'H', 'S', 'H', 'K', 'H', 'S', 'H',
+      'K', 'H', 'S', 'K', 'S', 'H', 'S', '',
+      'K', 'H', 'S', 'H', 'K', 'H', 'S', 'H',
+      'K', 'K', 'S', 'H', 'K', 'H', 'S', 'H',
+      'K', 'H', 'S', 'H', 'K', 'H', 'S', 'H',
+      'K', 'K', 'S', 'H', 'K', 'H', 'S', 'H',
+      'K', 'H', 'S', 'H', 'K', 'H', 'S', 'H',
+      'K', 'H', 'S', 'K', 'K', '', 'S', '',
+    ],
+  },
+
+  // 10. 12/12 CONGRATULATIONS SCREEN: Triumphant brassy chiptune victory fanfare
   victory: {
     bpm: 124,
     stepsPerBeat: 2,
     leadVoice: 'square',
+    trackTrim: 0.96,
     leadGain: 0.044,
     bassGain: 0.066,
     percGain: 0.032,
@@ -429,9 +621,12 @@ class ChiptuneSequencer {
   private trackBus: GainNode | null = null;
   private shimmerSend: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private distortionCurve: Float32Array<ArrayBuffer> | null = null;
+  private activeNodes: Set<AudioScheduledSourceNode> = new Set();
 
   private currentTrack: MusicTrackId | null = null;
   private muted = false;
+  private lowHealthBoost = false;
   private unlocked = false;
 
   private stepIndex = 0;
@@ -454,31 +649,53 @@ class ChiptuneSequencer {
       this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime);
       this.masterGain.connect(this.ctx.destination);
 
-      this.buildTrackBus(this.ctx);
+      this.distortionCurve = createOverdriveCurve(26);
       this.noiseBuffer = this.buildNoiseBuffer(this.ctx);
+      this.buildTrackBus(this.ctx, 1.0);
     }
     return this.ctx;
   }
 
-  /** Creates a fresh per-track mix bus + lush SNES-style DelayNode shimmer echo return */
-  private buildTrackBus(ctx: AudioContext): void {
+  /** Tracks every scheduled oscillator/buffer source so track switches stop all old audio cleanly */
+  private trackNode(node: AudioScheduledSourceNode): void {
+    this.activeNodes.add(node);
+    node.onended = () => {
+      this.activeNodes.delete(node);
+    };
+  }
+
+  private silenceActiveNodes(ctx: AudioContext): void {
+    const stopAt = ctx.currentTime + 0.11;
+    for (const node of Array.from(this.activeNodes)) {
+      try {
+        node.stop(stopAt);
+      } catch {
+        // Already stopped or not started
+      }
+    }
+    this.activeNodes.clear();
+  }
+
+  /** Creates a fresh level-matched per-track bus + SNES-style DelayNode shimmer echo return */
+  private buildTrackBus(ctx: AudioContext, trim: number): void {
     if (!this.masterGain) return;
 
-    // Gracefully fade out previous track bus (including long ambient tails & delay echoes)
+    // Gracefully fade out & cleanly terminate previous track's nodes so tracks NEVER overlap
     if (this.trackBus) {
       const oldBus = this.trackBus;
       const now = ctx.currentTime;
+      this.silenceActiveNodes(ctx);
       try {
         oldBus.gain.cancelScheduledValues(now);
-        oldBus.gain.setValueAtTime(oldBus.gain.value, now);
-        oldBus.gain.linearRampToValueAtTime(0.0001, now + 0.18);
+        oldBus.gain.setValueAtTime(Math.max(0.0001, oldBus.gain.value), now);
+        oldBus.gain.linearRampToValueAtTime(0.0001, now + 0.1);
         window.setTimeout(() => {
           try {
             oldBus.disconnect();
           } catch {
             // Ignore disconnect errors
           }
-        }, 240);
+        }, 160);
       } catch {
         // Ignore ramp errors
       }
@@ -486,10 +703,10 @@ class ChiptuneSequencer {
 
     const bus = ctx.createGain();
     bus.gain.setValueAtTime(0.0001, ctx.currentTime);
-    bus.gain.linearRampToValueAtTime(1.0, ctx.currentTime + 0.12);
+    bus.gain.linearRampToValueAtTime(trim, ctx.currentTime + 0.09);
     bus.connect(this.masterGain);
 
-    // Subtle SNES ambient shimmer echo: DelayNode -> warm lowpass -> soft feedback loop -> trackBus
+    // Subtle SNES ambient / dark-horror echo bus: DelayNode -> warm lowpass -> soft feedback -> trackBus
     const send = ctx.createGain();
     send.gain.setValueAtTime(1.0, ctx.currentTime);
 
@@ -498,7 +715,7 @@ class ChiptuneSequencer {
 
     const echoFilter = ctx.createBiquadFilter();
     echoFilter.type = 'lowpass';
-    echoFilter.frequency.setValueAtTime(1550, ctx.currentTime);
+    echoFilter.frequency.setValueAtTime(1500, ctx.currentTime);
 
     const feedback = ctx.createGain();
     feedback.gain.setValueAtTime(0.36, ctx.currentTime);
@@ -550,10 +767,11 @@ class ChiptuneSequencer {
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, now, 0.025);
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, now, 0.02);
     }
     if (muted) {
       this.stopLoop();
+      if (this.ctx) this.silenceActiveNodes(this.ctx);
     } else if (this.unlocked && this.currentTrack && this.timerId === null) {
       const ctx = this.ensureContext();
       if (ctx && ctx.state === 'suspended') {
@@ -561,6 +779,28 @@ class ChiptuneSequencer {
       }
       this.startLoop();
     }
+  }
+
+  /** Subtly speeds up tempo by +15% when the player drops to 1 Heart in a hazard/enemy room */
+  public setLowHealth(isLow: boolean): void {
+    this.lowHealthBoost = isLow;
+  }
+
+  private trackListeners = new Set<(track: MusicTrackId | null) => void>();
+
+  public getTrack(): MusicTrackId | null {
+    return this.currentTrack;
+  }
+
+  public subscribeTrack(listener: (track: MusicTrackId | null) => void): () => void {
+    this.trackListeners.add(listener);
+    return () => {
+      this.trackListeners.delete(listener);
+    };
+  }
+
+  private notifyTrackListeners(): void {
+    this.trackListeners.forEach((fn) => fn(this.currentTrack));
   }
 
   public setTrack(track: MusicTrackId | null): void {
@@ -571,12 +811,14 @@ class ChiptuneSequencer {
       return;
     }
     this.currentTrack = track;
+    this.lowHealthBoost = false;
     this.stepIndex = 0;
     this.stopLoop();
+    this.notifyTrackListeners();
 
     if (this.ctx) {
-      // Smoothly cross-fade out old pads/delay tails when changing rooms
-      this.buildTrackBus(this.ctx);
+      const trim = track ? TRACKS[track].trackTrim : 1.0;
+      this.buildTrackBus(this.ctx, trim);
     }
 
     if (track && !this.muted && this.unlocked) {
@@ -586,9 +828,11 @@ class ChiptuneSequencer {
 
   public stop(): void {
     this.currentTrack = null;
+    this.lowHealthBoost = false;
     this.stopLoop();
+    this.notifyTrackListeners();
     if (this.ctx) {
-      this.buildTrackBus(this.ctx);
+      this.buildTrackBus(this.ctx, 1.0);
     }
   }
 
@@ -615,9 +859,9 @@ class ChiptuneSequencer {
     if (this.ctx.state !== 'running') return;
 
     const track = TRACKS[this.currentTrack];
-    const stepDuration = 60 / track.bpm / track.stepsPerBeat;
+    const effectiveBpm = this.lowHealthBoost ? track.bpm * 1.15 : track.bpm;
+    const stepDuration = 60 / effectiveBpm / track.stepsPerBeat;
 
-    // If tab was backgrounded, jump forward instead of bursting old notes
     if (this.nextNoteTime < this.ctx.currentTime - 0.25) {
       this.nextNoteTime = this.ctx.currentTime + 0.05;
     }
@@ -632,20 +876,24 @@ class ChiptuneSequencer {
   private scheduleStep(track: TrackData, idx: number, time: number, stepDur: number): void {
     if (!this.ctx || !this.trackBus) return;
 
-    // 1. Lush warm ambient pad chords (Major 7th / add9) with slow attack & long floating release
-    const padChord = track.padChords?.[idx];
-    if (padChord && padChord.length > 0) {
-      const holdDur = stepDur * (track.padSteps ?? 8);
-      this.playAmbientPad(
-        padChord,
-        time,
-        holdDur,
-        track.padCutoffHz ?? 960,
-        track.padGain ?? 0.036
-      );
+    // 1. Ambient Pads OR Horror Dissonant Stabs
+    const chord = track.padChords?.[idx];
+    if (chord && chord.length > 0) {
+      if (track.isHorrorStabs) {
+        this.playHorrorStab(chord, time, stepDur * 1.8, track.padGain ?? 0.036);
+      } else {
+        const holdDur = stepDur * (track.padSteps ?? 8);
+        this.playAmbientPad(
+          chord,
+          time,
+          holdDur,
+          track.padCutoffHz ?? 960,
+          track.padGain ?? 0.036
+        );
+      }
     }
 
-    // 2. Lead voice (Square, Shimmer Harp/Bell, Cozy Folk Pluck, or Action/Metal Lead)
+    // 2. Lead Voice
     const leadMidi = track.lead[idx];
     if (leadMidi !== null && leadMidi !== undefined) {
       const freq = midiToFreq(leadMidi);
@@ -653,45 +901,63 @@ class ChiptuneSequencer {
         this.playShimmerHarp(freq, time, stepDur * 2.8, track.leadGain);
       } else if (track.leadVoice === 'folk_pluck') {
         this.playFolkPluck(freq, time, stepDur * 1.9, track.leadGain);
+      } else if (track.leadVoice === 'bouncy_nes') {
+        this.playWarmSquare(freq, time, stepDur * 0.62, track.leadGain);
       } else if (track.leadVoice === 'rock_lead') {
         this.playRockLead(freq, time, stepDur * 0.88, track.leadGain);
+      } else if (track.leadVoice === 'metal_guitar') {
+        this.playDistortedMetalGuitar(freq, time, stepDur * 0.9, track.leadGain, false);
+      } else if (track.leadVoice === 'horror_theremin') {
+        this.playGhostTheremin(freq, time, stepDur * 3.1, track.leadGain);
       } else {
         this.playWarmSquare(freq, time, stepDur * 0.86, track.leadGain);
       }
     }
 
-    // 3. Optional harmony voice
+    // 3. Harmony Voice (Square harmony OR Creeping Music-Box Chimes)
     const harmMidi = track.harmony?.[idx];
     if (harmMidi !== null && harmMidi !== undefined) {
-      this.playWarmSquare(midiToFreq(harmMidi), time, stepDur * 0.78, track.leadGain * 0.42);
+      if (track.isMusicBoxHarmony) {
+        this.playMusicBoxChime(midiToFreq(harmMidi), time, stepDur * 2.4, track.leadGain * 0.68);
+      } else {
+        this.playWarmSquare(midiToFreq(harmMidi), time, stepDur * 0.76, track.leadGain * 0.42);
+      }
     }
 
-    // 4. Warm triangle bass (longer gentle sustain on dreamy/fireside tracks)
+    // 4. Bass Voice (Heartbeat Sub-Bass, Distorted Metal Chug, or Warm Triangle Bass)
     const bassMidi = track.bass[idx];
     if (bassMidi !== null && bassMidi !== undefined) {
-      const isCalm = track.leadVoice === 'shimmer_harp' || track.leadVoice === 'folk_pluck';
-      const bassDur = isCalm ? stepDur * 4.5 : stepDur * 1.18;
-      this.playTriangleBass(midiToFreq(bassMidi), time, bassDur, track.bassGain, isCalm);
+      const freq = midiToFreq(bassMidi);
+      if (track.isHeartbeatBass) {
+        this.playHeartbeatSub(time, track.bassGain);
+      } else if (track.isMetalChug) {
+        // Distorted E-Phrygian palm-muted power chord (root + 5th) + tight sub-triangle
+        this.playDistortedMetalGuitar(freq * 2, time, stepDur * 0.68, track.bassGain * 0.58, true);
+        this.playTriangleBass(freq, time, stepDur * 0.85, track.bassGain * 0.75, false);
+      } else {
+        const isCalm = track.leadVoice === 'shimmer_harp' || track.leadVoice === 'folk_pluck';
+        const bassDur = isCalm ? stepDur * 4.5 : stepDur * 1.12;
+        this.playTriangleBass(freq, time, bassDur, track.bassGain, isCalm);
+      }
     }
 
-    // 5. Soft noise percussion (skipped completely on dreamy & fireside tracks)
+    // 5. Percussion (Soft Kick, Fast Double-Kick Pair, Crisp Noise Snare, Hi-Hat)
     const percHit = track.perc[idx];
     if (percHit && track.percGain > 0) {
       if (percHit === 'K') {
         this.playSoftKick(time, track.percGain * 1.35);
+      } else if (percHit === 'D') {
+        this.playSoftKick(time, track.percGain * 1.4);
+        this.playSoftKick(time + stepDur * 0.5, track.percGain * 1.15);
       } else if (percHit === 'S') {
-        this.playNoiseDrum(time, 0.065, 1650, 'bandpass', track.percGain * 0.95);
+        this.playNoiseDrum(time, 0.068, 1680, 'bandpass', track.percGain * 0.96);
       } else if (percHit === 'H') {
         this.playNoiseDrum(time, 0.032, 5600, 'highpass', track.percGain * 0.45);
       }
     }
   }
 
-  /**
-   * Lush SNES-style warm ambient pad:
-   * Gently detuned sine (-5 cents) + triangle (+6 cents) through a warm 800-1200Hz low-pass filter,
-   * with slow blooming attack and long floating release envelope.
-   */
+  /** Warm detuned sine + triangle pad through 800-1200Hz low-pass filter with slow attack & floating release */
   private playAmbientPad(
     midiNotes: number[],
     time: number,
@@ -703,7 +969,7 @@ class ChiptuneSequencer {
     const perNoteGain = totalVolume / Math.max(1, midiNotes.length);
     const attack = Math.min(0.75, holdDuration * 0.28);
     const release = Math.min(1.65, holdDuration * 0.45);
-    const stopTime = time + holdDuration + release + 0.05;
+    const stopTime = time + holdDuration + release + 0.04;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -719,7 +985,6 @@ class ChiptuneSequencer {
     filter.connect(env);
     env.connect(this.trackBus);
 
-    // Subtle shimmer bleed on the pad for atmospheric underwater/sanctuary warmth
     if (this.shimmerSend) {
       const padSend = this.ctx.createGain();
       padSend.gain.setValueAtTime(0.22, time);
@@ -747,6 +1012,8 @@ class ChiptuneSequencer {
       oscTri.connect(triTrim);
       triTrim.connect(filter);
 
+      this.trackNode(oscSine);
+      this.trackNode(oscTri);
       oscSine.start(time);
       oscTri.start(time);
       oscSine.stop(stopTime);
@@ -754,10 +1021,7 @@ class ChiptuneSequencer {
     }
   }
 
-  /**
-   * Crystalline echoing SNES bell/harp voice (Aquatic Ambience / Fairy Fountain feel):
-   * Pure sine + soft octave triangle shimmer feeding the DelayNode echo bus.
-   */
+  /** Crystalline SNES echoing harp/bell voice feeding the DelayNode shimmer bus */
   private playShimmerHarp(freq: number, time: number, duration: number, volume: number): void {
     if (!this.ctx || !this.trackBus) return;
 
@@ -789,7 +1053,6 @@ class ChiptuneSequencer {
     filter.connect(gain);
     gain.connect(this.trackBus);
 
-    // Send generously into the DelayNode shimmer echo so notes float & drift
     if (this.shimmerSend) {
       const sendGain = this.ctx.createGain();
       sendGain.gain.setValueAtTime(0.72, time);
@@ -797,15 +1060,15 @@ class ChiptuneSequencer {
       sendGain.connect(this.shimmerSend);
     }
 
+    this.trackNode(oscFund);
+    this.trackNode(oscBell);
     oscFund.start(time);
     oscBell.start(time);
     oscFund.stop(time + duration + 0.03);
     oscBell.stop(time + duration + 0.03);
   }
 
-  /**
-   * Warm acoustic-style Celtic triangle folk pluck for the Roundhouse fireside track.
-   */
+  /** Cozy acoustic-style triangle folk pluck for The Roundhouse */
   private playFolkPluck(freq: number, time: number, duration: number, volume: number): void {
     if (!this.ctx || !this.trackBus) return;
 
@@ -828,7 +1091,6 @@ class ChiptuneSequencer {
     filter.connect(gain);
     gain.connect(this.trackBus);
 
-    // Gentle fireside wooden room ambience
     if (this.shimmerSend) {
       const sendGain = this.ctx.createGain();
       sendGain.gain.setValueAtTime(0.26, time);
@@ -836,11 +1098,225 @@ class ChiptuneSequencer {
       sendGain.connect(this.shimmerSend);
     }
 
+    this.trackNode(osc);
     osc.start(time);
     osc.stop(time + duration + 0.02);
   }
 
-  /** Punchy bright retro rock/metal lead for Action Rock & Boss Shred tracks */
+  /** Eerie detuned Ghost Theremin with slow LFO vibrato for spooky/horror rooms */
+  private playGhostTheremin(freq: number, time: number, duration: number, volume: number): void {
+    if (!this.ctx || !this.trackBus) return;
+
+    const oscA = this.ctx.createOscillator();
+    oscA.type = 'sine';
+    oscA.frequency.setValueAtTime(freq, time);
+
+    const oscB = this.ctx.createOscillator();
+    oscB.type = 'triangle';
+    oscB.frequency.setValueAtTime(freq, time);
+    oscB.detune.setValueAtTime(11, time);
+
+    // Slow ghostly LFO vibrato (~4.6 Hz) modulating pitch for eerie wavering wail
+    const lfo = this.ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(4.6, time);
+
+    const lfoDepth = this.ctx.createGain();
+    lfoDepth.gain.setValueAtTime(freq * 0.018, time);
+    lfo.connect(lfoDepth);
+    lfoDepth.connect(oscA.frequency);
+    lfoDepth.connect(oscB.frequency);
+
+    const triTrim = this.ctx.createGain();
+    triTrim.gain.setValueAtTime(0.28, time);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(Math.min(1800, freq * 1.4), time);
+    filter.Q.value = 1.6;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(volume, time + duration * 0.25);
+    gain.gain.setValueAtTime(volume * 0.85, time + duration * 0.72);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+
+    oscA.connect(filter);
+    oscB.connect(triTrim);
+    triTrim.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.trackBus);
+
+    if (this.shimmerSend) {
+      const sendGain = this.ctx.createGain();
+      sendGain.gain.setValueAtTime(0.65, time);
+      gain.connect(sendGain);
+      sendGain.connect(this.shimmerSend);
+    }
+
+    this.trackNode(oscA);
+    this.trackNode(oscB);
+    this.trackNode(lfo);
+    oscA.start(time);
+    oscB.start(time);
+    lfo.start(time);
+    oscA.stop(time + duration + 0.04);
+    oscB.stop(time + duration + 0.04);
+    lfo.stop(time + duration + 0.04);
+  }
+
+  /** Creeping high-register Music-Box chime sent into the dark echo bus */
+  private playMusicBoxChime(freq: number, time: number, duration: number, volume: number): void {
+    if (!this.ctx || !this.trackBus) return;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+    osc.detune.setValueAtTime(-6, time); // Slightly haunted detune
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(volume, time + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+
+    osc.connect(gain);
+    gain.connect(this.trackBus);
+
+    if (this.shimmerSend) {
+      const sendGain = this.ctx.createGain();
+      sendGain.gain.setValueAtTime(0.82, time);
+      gain.connect(sendGain);
+      sendGain.connect(this.shimmerSend);
+    }
+
+    this.trackNode(osc);
+    osc.start(time);
+    osc.stop(time + duration + 0.03);
+  }
+
+  /** Deep muffled heartbeat sub-bass pulse ("thump-thump... pause...") */
+  private playHeartbeatSub(time: number, volume: number): void {
+    if (!this.ctx || !this.trackBus) return;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(66, time);
+    osc.frequency.exponentialRampToValueAtTime(34, time + 0.2);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(140, time);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(volume, time + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.24);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.trackBus);
+
+    this.trackNode(osc);
+    osc.start(time);
+    osc.stop(time + 0.26);
+  }
+
+  /** Tense dissonant minor-second / tritone stab chord */
+  private playHorrorStab(midiNotes: number[], time: number, duration: number, volume: number): void {
+    if (!this.ctx || !this.trackBus) return;
+    const perNote = volume / Math.max(1, midiNotes.length);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1400, time);
+    filter.frequency.exponentialRampToValueAtTime(340, time + duration);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(perNote, time + 0.015);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+
+    filter.connect(env);
+    env.connect(this.trackBus);
+
+    if (this.shimmerSend) {
+      const sendGain = this.ctx.createGain();
+      sendGain.gain.setValueAtTime(0.45, time);
+      env.connect(sendGain);
+      sendGain.connect(this.shimmerSend);
+    }
+
+    for (const midi of midiNotes) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(midiToFreq(midi), time);
+      osc.connect(filter);
+      this.trackNode(osc);
+      osc.start(time);
+      osc.stop(time + duration + 0.03);
+    }
+  }
+
+  /**
+   * Dark 16-bit Heavy Metal Guitar:
+   * Dual detuned sawtooth oscillators routed through a WaveShaperNode overdrive/distortion curve
+   * and warm cabinet low-pass filter so it shreds hard while staying classroom-safe.
+   */
+  private playDistortedMetalGuitar(
+    freq: number,
+    time: number,
+    duration: number,
+    volume: number,
+    powerChord: boolean
+  ): void {
+    if (!this.ctx || !this.trackBus) return;
+
+    const shaper = this.ctx.createWaveShaper();
+    if (this.distortionCurve) {
+      shaper.curve = this.distortionCurve;
+    }
+    shaper.oversample = '2x';
+
+    // Cabinet low-pass filter removes fizzy digital harshness while preserving crunchy midrange
+    const cabFilter = this.ctx.createBiquadFilter();
+    cabFilter.type = 'lowpass';
+    cabFilter.frequency.setValueAtTime(powerChord ? 1650 : 2500, time);
+    cabFilter.Q.value = 1.1;
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(volume, time + 0.007);
+    env.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume * 0.52), time + duration * 0.72);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+
+    shaper.connect(cabFilter);
+    cabFilter.connect(env);
+    env.connect(this.trackBus);
+
+    const osc1 = this.ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(freq, time);
+    osc1.detune.setValueAtTime(-7, time);
+
+    const osc2 = this.ctx.createOscillator();
+    osc2.type = 'sawtooth';
+    osc2.frequency.setValueAtTime(powerChord ? freq * 1.498 : freq, time); // Perfect 5th for heavy power chords!
+    osc2.detune.setValueAtTime(8, time);
+
+    const preDrive = this.ctx.createGain();
+    preDrive.gain.setValueAtTime(0.32, time);
+
+    osc1.connect(preDrive);
+    osc2.connect(preDrive);
+    preDrive.connect(shaper);
+
+    this.trackNode(osc1);
+    this.trackNode(osc2);
+    osc1.start(time);
+    osc2.start(time);
+    osc1.stop(time + duration + 0.02);
+    osc2.stop(time + duration + 0.02);
+  }
+
+  /** Punchy bright retro rock lead for Action Rock stages */
   private playRockLead(freq: number, time: number, duration: number, volume: number): void {
     if (!this.ctx || !this.trackBus) return;
     const osc = this.ctx.createOscillator();
@@ -863,6 +1339,7 @@ class ChiptuneSequencer {
     filter.connect(gain);
     gain.connect(this.trackBus);
 
+    this.trackNode(osc);
     osc.start(time);
     osc.stop(time + duration + 0.02);
   }
@@ -888,6 +1365,7 @@ class ChiptuneSequencer {
     filter.connect(gain);
     gain.connect(this.trackBus);
 
+    this.trackNode(osc);
     osc.start(time);
     osc.stop(time + duration + 0.02);
   }
@@ -914,6 +1392,7 @@ class ChiptuneSequencer {
     osc.connect(gain);
     gain.connect(this.trackBus);
 
+    this.trackNode(osc);
     osc.start(time);
     osc.stop(time + duration + 0.02);
   }
@@ -924,16 +1403,17 @@ class ChiptuneSequencer {
     const gain = this.ctx.createGain();
 
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(135, time);
-    osc.frequency.exponentialRampToValueAtTime(44, time + 0.075);
+    osc.frequency.setValueAtTime(145, time);
+    osc.frequency.exponentialRampToValueAtTime(42, time + 0.075);
 
     gain.gain.setValueAtTime(0.0001, time);
-    gain.gain.linearRampToValueAtTime(volume, time + 0.005);
+    gain.gain.linearRampToValueAtTime(volume, time + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.085);
 
     osc.connect(gain);
     gain.connect(this.trackBus);
 
+    this.trackNode(osc);
     osc.start(time);
     osc.stop(time + 0.1);
   }
@@ -962,6 +1442,7 @@ class ChiptuneSequencer {
     filter.connect(gain);
     gain.connect(this.trackBus);
 
+    this.trackNode(src);
     src.start(time);
     src.stop(time + duration + 0.02);
   }
@@ -977,10 +1458,23 @@ export function setMusicMuted(muted: boolean): void {
   sequencer.setMuted(muted);
 }
 
+export function setMusicLowHealth(isLow: boolean): void {
+  sequencer.setLowHealth(isLow);
+}
+
 export function unlockMusicAudio(): void {
   sequencer.unlock();
 }
 
 export function stopMusic(): void {
   sequencer.stop();
+}
+
+export function getCurrentMusicLabel(): string {
+  const id = sequencer.getTrack();
+  return id ? MUSIC_TRACK_LABELS[id] : 'Celtic Folk Jig';
+}
+
+export function subscribeMusicTrack(listener: (track: MusicTrackId | null) => void): () => void {
+  return sequencer.subscribeTrack(listener);
 }

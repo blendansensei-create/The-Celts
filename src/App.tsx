@@ -19,7 +19,7 @@ import {
 } from './data/unifiedLocations';
 import { MapPoint } from './types/game';
 import { ActivePointerArrow } from './components/StopIllustrations';
-import { CelticGirlPixelSprite } from './components/celticGirlSprite';
+import { OverworldGirlSprite } from './components/OverworldGirlSprite';
 import { NesTitleScreen } from './components/NesTitleScreen';
 import { NesResetConfirmModal } from './components/NesResetConfirmModal';
 import { ScenicLookoutModal } from './components/ScenicLookoutModal';
@@ -38,6 +38,7 @@ import { GrandCongratsModal } from './components/GrandCongratsModal';
 import { ArchDruidBossModal } from './components/ArchDruidBossModal';
 import { playHop, playTap, playUnlock } from './utils/audio';
 import {
+  MUSIC_TRACK_LABELS,
   MusicTrackId,
   setMusicMuted,
   setMusicTrack,
@@ -159,39 +160,38 @@ export default function App() {
     setMusicMuted(progress.soundMuted);
   }, [progress.soundMuted]);
 
-  // Automatically switch between looping Celtic chiptune & dreamy ambient tracks based on active screen
-  useEffect(() => {
-    let nextTrack: MusicTrackId = 'title_overworld';
-    if (showGrandCongrats) {
-      nextTrack = 'victory';
-    } else if (
-      showArchDruid ||
-      activeRpgLocation === 'causeway' ||
+  // Determine which offline multi-style Web Audio chiptune track matches the active screen
+  const activeMusicTrack: MusicTrackId = showGrandCongrats
+    ? 'victory'
+    : showCelticDash
+    ? 'celtic_dash'
+    : showScotland
+    ? 'sea_shanty'
+    : showArchDruid || activeRpgLocation === 'causeway'
+    ? 'heavy_metal'
+    : activeRpgLocation === 'druids_gate' ||
+      activeRpgLocation === 'hill_of_tara' ||
       activeRpgLocation === 'rathcroghan'
-    ) {
-      nextTrack = 'boss';
-    } else if (activeRpgLocation === 'roundhouse') {
-      nextTrack = 'cozy_fireside';
-    } else if (
-      activeRpgLocation === 'newgrange' ||
-      activeRpgLocation === 'druids_gate' ||
-      activeRpgLocation === 'hill_of_tara'
-    ) {
-      nextTrack = 'dreamy_ambient';
-    } else if (activeRpgLocation === 'navan' || activeRpgLocation === 'cashel') {
-      nextTrack = 'upbeat_puzzle';
-    } else if (
-      activeRpgLocation === 'dun' ||
+    ? 'horror'
+    : activeRpgLocation === 'roundhouse'
+    ? 'cozy_fireside'
+    : activeRpgLocation === 'newgrange'
+    ? 'dreamy_ambient'
+    : activeRpgLocation === 'navan' || activeRpgLocation === 'cashel'
+    ? 'upbeat_puzzle'
+    : activeRpgLocation === 'dun' ||
       activeRpgLocation === 'uisneach' ||
       activeRpgLocation === 'grianan' ||
       activeRpgLocation === 'croagh'
-    ) {
-      nextTrack = 'action_rock';
-    } else {
-      nextTrack = 'title_overworld';
-    }
-    setMusicTrack(nextTrack);
-  }, [activeRpgLocation, showArchDruid, showGrandCongrats]);
+    ? 'action_rock'
+    : 'title_overworld';
+
+  const nowPlayingLabel = MUSIC_TRACK_LABELS[activeMusicTrack];
+
+  // Automatically switch between looping multi-style offline tracks with zero overlap
+  useEffect(() => {
+    setMusicTrack(activeMusicTrack);
+  }, [activeMusicTrack]);
 
   // Clean up timers on unmount
   useEffect(() => {
@@ -467,33 +467,26 @@ export default function App() {
             </button>
           )}
 
-          {/* Pixel-Art Celtic Explorer Sprite */}
+          {/* Refined 32x32 Pixel-Art Celtic Explorer Sprite (compact so pins stay uncovered) */}
           <div
             className="pointer-events-none absolute z-20 transition-[left,top] duration-[280ms] ease-out"
             style={{
               left: `${travelerPos.x}%`,
               top: `${travelerPos.y}%`,
-              transform: 'translate(-50%, -86%)',
+              transform: 'translate(-50%, -84%)',
             }}
             aria-hidden="true"
           >
-            <div className="absolute left-1/2 bottom-[2px] -translate-x-1/2 w-7 h-2.5 rounded-full bg-[#1a140c]/45" />
+            <div className="absolute left-1/2 bottom-[1px] -translate-x-1/2 w-5 h-2 rounded-full bg-[#1a140c]/45 blur-[0.5px]" />
             <div
               key={isWalking ? `hop-${hopTick}` : 'idle'}
               className={isWalking ? 'animate-traveler-hop' : 'animate-traveler-bob'}
             >
-              <div
-                style={{
-                  transform: facingLeft ? 'scaleX(-1)' : 'scaleX(1)',
-                  transition: 'transform 120ms ease',
-                }}
-              >
-                <CelticGirlPixelSprite
-                  className="w-11 h-[52px] sm:w-[52px] sm:h-[62px] drop-shadow-[0_3px_0_rgba(0,0,0,0.45)]"
-                  animateIdle={!isWalking}
-                  frame={isWalking ? 'jump' : undefined}
-                />
-              </div>
+              <OverworldGirlSprite
+                className="w-9 h-9 sm:w-10 sm:h-10 drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]"
+                facingLeft={facingLeft}
+                isHopping={isWalking}
+              />
             </div>
           </div>
 
@@ -757,52 +750,60 @@ export default function App() {
             )}
           </div>
 
-          {/* Desktop Bottom Utility Row: Sound · Teachers · RESET */}
-          <div className="hidden lg:flex items-center justify-between gap-2 pt-1 border-t border-[#dfd0ad]">
-            <button
-              type="button"
-              onClick={toggleSound}
-              className="btn-chunky flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-xs font-bold text-[#2c2015] cursor-pointer"
-            >
-              {progress.soundMuted ? (
-                <>
-                  <VolumeX className="w-4 h-4 text-[#9c3b2c]" />
-                  <span>Sound Off</span>
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-4 h-4 text-[#2d6a3e]" />
-                  <span>Sound On</span>
-                </>
-              )}
-            </button>
+          {/* Desktop Bottom Utility Row: Sound · Teachers · RESET + subtle Now Playing line */}
+          <div className="hidden lg:flex flex-col gap-1.5 pt-1 border-t border-[#dfd0ad]">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={toggleSound}
+                className="btn-chunky flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-xs font-bold text-[#2c2015] cursor-pointer"
+              >
+                {progress.soundMuted ? (
+                  <>
+                    <VolumeX className="w-4 h-4 text-[#9c3b2c]" />
+                    <span>Muted</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-4 h-4 text-[#2d6a3e]" />
+                    <span>Sound On</span>
+                  </>
+                )}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                playTap(progress.soundMuted);
-                setShowTeacher(true);
-              }}
-              className="btn-chunky flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-xs font-bold text-[#2c2015] cursor-pointer"
-            >
-              <BookOpen className="w-4 h-4 text-[#1f4f5e]" />
-              <span>Teachers</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(progress.soundMuted);
+                  setShowTeacher(true);
+                }}
+                className="btn-chunky flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-xs font-bold text-[#2c2015] cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4 text-[#1f4f5e]" />
+                <span>Teachers</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                playTap(progress.soundMuted);
-                setShowResetConfirm(true);
-              }}
-              aria-label="Reset progress"
-              title="Reset progress"
-              className="btn-chunky flex items-center justify-center gap-1 min-h-[40px] px-2.5 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-[11px] font-bold uppercase text-[#8f291d] cursor-pointer"
-              style={{ fontFamily: '"Courier New", Consolas, monospace' }}
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(progress.soundMuted);
+                  setShowResetConfirm(true);
+                }}
+                aria-label="Reset progress"
+                title="Reset progress"
+                className="btn-chunky flex items-center justify-center gap-1 min-h-[38px] px-2.5 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-[11px] font-bold uppercase text-[#8f291d] cursor-pointer"
+                style={{ fontFamily: '"Courier New", Consolas, monospace' }}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>RESET</span>
+              </button>
+            </div>
+            <p
+              className="text-[11px] font-bold text-[#5c431b] truncate px-0.5"
+              title={`Now Playing: ${nowPlayingLabel}`}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>RESET</span>
-            </button>
+              ♪ Now Playing: {progress.soundMuted ? `${nowPlayingLabel} (Muted)` : nowPlayingLabel}
+            </p>
           </div>
         </div>
       </aside>

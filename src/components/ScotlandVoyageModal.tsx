@@ -5,6 +5,8 @@ import {
   playRetroHurt,
   playRetroStart,
 } from '../utils/retroAudio';
+import { setMusicLowHealth } from '../utils/chiptuneEngine';
+import { NowPlayingLabel } from './NowPlayingLabel';
 
 interface ScotlandVoyageModalProps {
   muted: boolean;
@@ -71,6 +73,11 @@ export function ScotlandVoyageModal({
   useEffect(() => {
     stageRef.current = stage;
   }, [stage]);
+
+  useEffect(() => {
+    setMusicLowHealth(hearts === 1);
+    return () => setMusicLowHealth(false);
+  }, [hearts]);
 
   useEffect(() => {
     return () => {
@@ -515,6 +522,7 @@ export function ScotlandVoyageModal({
               ))}
             </div>
 
+            <NowPlayingLabel muted={muted} />
             <button
               type="button"
               onClick={onToggleMute}

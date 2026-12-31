@@ -27,6 +27,8 @@ import {
   playRetroStart,
   playRetroTorc,
 } from '../utils/retroAudio';
+import { setMusicLowHealth } from '../utils/chiptuneEngine';
+import { NowPlayingLabel } from './NowPlayingLabel';
 
 interface Roundhouse3DModalProps {
   muted: boolean;
@@ -97,6 +99,8 @@ export function Roundhouse3DModal({
 
   useEffect(() => {
     heartsRef.current = hearts;
+    setMusicLowHealth(hearts === 1);
+    return () => setMusicLowHealth(false);
   }, [hearts]);
 
   useEffect(() => {
@@ -530,6 +534,7 @@ export function Roundhouse3DModal({
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
 
+            <NowPlayingLabel muted={muted} />
             <button
               type="button"
               onClick={onToggleMute}

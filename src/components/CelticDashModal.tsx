@@ -12,6 +12,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { NowPlayingLabel } from './NowPlayingLabel';
 import {
   BlockDef,
   GAME_HEIGHT,
@@ -1123,6 +1124,7 @@ export function CelticDashModal({
               />
             </div>
 
+            <NowPlayingLabel muted={muted} />
             <button
               type="button"
               onClick={onToggleMute}

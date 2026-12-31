@@ -25,6 +25,7 @@ import {
   playRetroTorc,
   playStoneGrind,
 } from '../utils/retroAudio';
+import { NowPlayingLabel } from './NowPlayingLabel';
 
 interface Newgrange3DModalProps {
   muted: boolean;
@@ -440,6 +441,7 @@ export function Newgrange3DModal({
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
 
+            <NowPlayingLabel muted={muted} />
             <button
               type="button"
               onClick={onToggleMute}

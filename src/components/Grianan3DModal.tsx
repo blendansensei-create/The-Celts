@@ -31,6 +31,8 @@ import {
   playRetroTorc,
   playStoneGrind,
 } from '../utils/retroAudio';
+import { setMusicLowHealth } from '../utils/chiptuneEngine';
+import { NowPlayingLabel } from './NowPlayingLabel';
 
 interface Grianan3DModalProps {
   muted: boolean;
@@ -98,6 +100,8 @@ export function Grianan3DModal({
 
   useEffect(() => {
     heartsRef.current = hearts;
+    setMusicLowHealth(hearts === 1);
+    return () => setMusicLowHealth(false);
   }, [hearts]);
 
   useEffect(() => {
@@ -587,6 +591,7 @@ export function Grianan3DModal({
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
 
+            <NowPlayingLabel muted={muted} />
             <button
               type="button"
               onClick={onToggleMute}
