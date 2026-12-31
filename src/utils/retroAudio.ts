@@ -192,3 +192,49 @@ export function playRetroWind(muted: boolean) {
   tone(260, 150, 0.14, 0, 0.04, 'triangle');
 }
 
+/** Heavy stone-on-stone grinding rumble + bronze resonance when rotating a 3D Newgrange pedestal */
+export function playStoneGrind(muted: boolean) {
+  if (muted) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const duration = 0.34;
+
+  // Filtered noise burst for granular stone friction
+  const sampleCount = Math.floor(ctx.sampleRate * duration);
+  const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < sampleCount; i++) {
+    const t = i / sampleCount;
+    const grit = Math.sin(i * 0.045) * 0.35 + (Math.random() * 2 - 1) * 0.65;
+    data[i] = grit * Math.sin(t * Math.PI);
+  }
+
+  const noise = ctx.createBufferSource();
+  noise.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(240, now);
+  filter.frequency.linearRampToValueAtTime(420, now + duration * 0.6);
+  filter.frequency.linearRampToValueAtTime(190, now + duration);
+  filter.Q.value = 1.8;
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + duration + 0.02);
+
+  // Deep resonant stone thud + faint bronze disc chime
+  tone(92, 66, 0.24, 0, 0.065, 'triangle');
+  tone(640, 720, 0.14, 0.12, 0.026, 'sine');
+}
+
+

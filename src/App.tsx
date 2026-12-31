@@ -26,6 +26,7 @@ import { ScenicLookoutModal } from './components/ScenicLookoutModal';
 import { CelticDashModal } from './components/CelticDashModal';
 import { ScotlandVoyageModal } from './components/ScotlandVoyageModal';
 import { RpgLocationModal } from './components/RpgLocationModal';
+import { Newgrange3DModal } from './components/Newgrange3DModal';
 import { RpgLocationId, TOTAL_RPG_RELICS } from './components/rpg/rpgData';
 import { RelicPixelIcon } from './components/rpg/RelicArtwork';
 import { CurrachMapSprite, VoyagerBadgeIcon } from './components/ScotlandPixelArt';
@@ -692,7 +693,23 @@ export default function App() {
         />
       )}
 
-      {activeRpgLocation && (
+      {activeRpgLocation === 'newgrange' && (
+        <Newgrange3DModal
+          muted={progress.soundMuted}
+          onToggleMute={toggleSound}
+          onEarnRelic={handleEarnRelic}
+          onSelectNextLocation={(nextId) => {
+            const nextLoc = getUnifiedLocation(nextId);
+            setActiveRpgLocation(null);
+            setProgress((p) => ({ ...p, selectedLocationId: nextLoc.id }));
+            setTravelerPos(nextLoc.standAt);
+            setActiveLookoutId(nextLoc.id);
+          }}
+          onClose={() => setActiveRpgLocation(null)}
+        />
+      )}
+
+      {activeRpgLocation && activeRpgLocation !== 'newgrange' && (
         <RpgLocationModal
           initialLocationId={activeRpgLocation}
           muted={progress.soundMuted}
