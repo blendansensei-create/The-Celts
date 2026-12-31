@@ -63,7 +63,7 @@ export function Rathcroghan3DModal({
   const [bossHp, setBossHp] = useState(3);
   const [bossDefeated, setBossDefeated] = useState(false);
   const [inCavern, setInCavern] = useState(false);
-  const [braziersLit, setBraziersLit] = useState<[boolean, boolean]>([false, false]);
+  const [braziersLit, setBraziersLit] = useState<[boolean, boolean, boolean]>([false, false, false]);
   const [shieldDownSecs, setShieldDownSecs] = useState(0);
 
   const [focusedTarget, setFocusedTarget] = useState<RathcroghanFocusedTarget | null>(null);
@@ -127,7 +127,7 @@ export function Rathcroghan3DModal({
       setBossHp(3);
       setBossDefeated(false);
       setInCavern(false);
-      setBraziersLit([false, false]);
+      setBraziersLit([false, false, false]);
       setShieldDownSecs(0);
       setActiveDialogue(null);
       setRelicCardOpen(false);
@@ -171,18 +171,22 @@ export function Rathcroghan3DModal({
       return;
     }
 
-    // 3. Light West or East Stone Rune Brazier
+    // 3. Light West, North, or East Stone Rune Brazier
     if (target?.kind === 'brazier' && target.brazierIndex !== undefined) {
       const res = world.lightBrazier(target.brazierIndex);
       if (res.newlyLit) {
         setBraziersLit(world.braziersLit);
-        if (res.bothLit) {
+        if (res.allLit) {
           playRetroStageClear(mutedRef.current);
           setShieldDownSecs(8);
-          showNotice('SHIELD DOWN — STRIKE NOW! (8 SECONDS)', 3800);
+          showNotice('ALL 3 BRAZIERS LIT! SHIELD DOWN — STRIKE NOW! (8 SECONDS)', 3800);
         } else {
           playRetroBeacon(mutedRef.current);
-          showNotice('1 OF 2 RUNE BRAZIERS LIT! LIGHT THE OPPOSITE BRAZIER TO SHATTER THE SHIELD!', 3200);
+          const remaining = 3 - res.litCount;
+          showNotice(
+            `${res.litCount} OF 3 RUNE BRAZIERS LIT! LIGHT ${remaining} MORE ${remaining === 1 ? 'BRAZIER' : 'BRAZIERS'} TO SHATTER THE SHIELD!`,
+            3200
+          );
         }
         focusedRef.current = null;
         setFocusedTarget(null);
@@ -210,7 +214,7 @@ export function Rathcroghan3DModal({
 
       if (res.outcome === 'blocked') {
         playRetroBump(mutedRef.current);
-        showNotice("THE GUARDIAN'S STONE SHIELD DEFLECTED IT! LIGHT BOTH RUNE BRAZIERS FIRST!", 2800);
+        showNotice("THE GUARDIAN'S STONE SHIELD DEFLECTED IT! LIGHT ALL THREE RUNE BRAZIERS FIRST!", 2800);
       } else if (res.outcome === 'hit') {
         playRetroBossHit(mutedRef.current);
         setBossHp(res.remainingHp);
@@ -218,8 +222,8 @@ export function Rathcroghan3DModal({
         setBraziersLit(world.braziersLit);
         showNotice(
           res.enragedPhase
-            ? 'DIRECT HIT! 1 HP LEFT — GUARDIAN SPEEDS UP! LIGHT BOTH BRAZIERS FOR THE FINAL BLOW!'
-            : `DIRECT HIT! ${res.remainingHp} HP LEFT — SHIELD REFORMED! RE-LIGHT BOTH RUNE BRAZIERS!`,
+            ? 'DIRECT HIT! 1 HP LEFT — GUARDIAN SPEEDS UP! LIGHT ALL 3 BRAZIERS FOR THE FINAL BLOW!'
+            : `DIRECT HIT! ${res.remainingHp} HP LEFT — SHIELD REFORMED! RE-LIGHT ALL 3 RUNE BRAZIERS!`,
           3400
         );
       } else if (res.outcome === 'defeated') {
@@ -228,7 +232,7 @@ export function Rathcroghan3DModal({
         setBossHp(0);
         setBossDefeated(true);
         setShieldDownSecs(0);
-        setBraziersLit([true, true]);
+        setBraziersLit([true, true, true]);
         showNotice('OTHERWORLD GUARDIAN BANISHED! COLLECT THE SAMHAIN LANTERN IN THE CENTER!', 4500);
       }
     }
@@ -385,7 +389,7 @@ export function Rathcroghan3DModal({
           if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
           resetTimerRef.current = window.setTimeout(() => {
             if (!disposed) {
-              performCavernReset('CAVERN RESET! USE THE STONE PILLARS FOR COVER & LIGHT BOTH BRAZIERS!');
+              performCavernReset('CAVERN RESET! USE THE STONE PILLARS FOR COVER & LIGHT ALL 3 BRAZIERS!');
             }
           }, 950);
         } else {
@@ -395,9 +399,9 @@ export function Rathcroghan3DModal({
 
       if (events.shieldRestored) {
         playRetroBump(mutedRef.current);
-        setBraziersLit([false, false]);
+        setBraziersLit([false, false, false]);
         setShieldDownSecs(0);
-        showNotice("THE GUARDIAN'S STONE SHIELD REFORMED! LIGHT BOTH RUNE BRAZIERS AGAIN!", 2800);
+        showNotice("THE GUARDIAN'S STONE SHIELD REFORMED! LIGHT ALL THREE RUNE BRAZIERS AGAIN!", 2800);
       }
 
       // Throttled HUD & reticle sync (~12Hz)
@@ -613,18 +617,18 @@ export function Rathcroghan3DModal({
           </div>
         </div>
 
-        {/* Crisp Objective & Dual Rune Brazier Status Strip */}
+        {/* Crisp Objective & Triple Rune Brazier Status Strip */}
         <div className="px-3 py-1 bg-[#140e29] border-b border-[#4e3882] flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] text-[#dec4ff] shrink-0">
           <span className="truncate">
             {bossDefeated
               ? 'GUARDIAN BANISHED! COLLECT THE SPINNING 3D SAMHAIN LANTERN IN THE CAVERN CENTER!'
               : shieldDownSecs > 0
               ? `SHIELD DOWN (${shieldDownSecs}S) — RUSH IN & PRESS A TO STRIKE WITH YOUR CELTIC STAFF!`
-              : 'DESCEND THE TUNNEL · READ OGHAM TABLETS · LIGHT BOTH RUNE BRAZIERS TO DROP THE SHIELD!'}
+              : 'DESCEND THE TUNNEL · READ OGHAM TABLETS · LIGHT ALL 3 RUNE BRAZIERS TO DROP THE SHIELD!'}
           </span>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {(['WEST', 'EAST'] as const).map((side, idx) => {
+            {(['WEST', 'NORTH', 'EAST'] as const).map((side, idx) => {
               const lit = braziersLit[idx];
               return (
                 <span

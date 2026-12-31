@@ -12,7 +12,7 @@ export interface RathcroghanFocusedTarget {
   label: string;
   buttonText: string;
   dialogue?: RpgDialogue;
-  brazierIndex?: 0 | 1;
+  brazierIndex?: 0 | 1 | 2;
   bossShielded?: boolean;
 }
 
@@ -24,7 +24,7 @@ export interface StaffStrikeResult {
 
 export interface BrazierLightResult {
   newlyLit: boolean;
-  bothLit: boolean;
+  allLit: boolean;
   litCount: number;
 }
 
@@ -74,13 +74,13 @@ export interface Rathcroghan3DWorld {
   bossHp: number;
   bossMaxHp: number;
   shieldDownTimeLeft: number;
-  braziersLit: [boolean, boolean];
+  braziersLit: [boolean, boolean, boolean];
   bossDefeated: boolean;
   relicCollected: boolean;
   playerInCavern: boolean;
   resolveCollision: (x: number, z: number) => { x: number; z: number };
   getFocusedTarget: () => RathcroghanFocusedTarget | null;
-  lightBrazier: (index: 0 | 1) => BrazierLightResult;
+  lightBrazier: (index: 0 | 1 | 2) => BrazierLightResult;
   attemptStaffStrike: () => StaffStrikeResult;
   collectRelic: () => boolean;
   resetCavern: () => void;
@@ -117,7 +117,7 @@ const TABLET_DIALOGUES: Record<'medb' | 'samhain', RpgDialogue> = {
     speaker: 'OGHAM TABLET II · OWEYNAGAT',
     lines: [
       'CELTS CALLED THIS LIMESTONE CAVERN OWEYNAGAT — THE CAVE OF THE CATS — AND BELIEVED IT WAS THE GATEWAY TO THE OTHERWORLD AT SAMHAIN (HALLOWEEN)!',
-      'THE GUARDIAN’S STONE SHIELD TURNS ASIDE EVERY BLOW. LIGHT BOTH FLOOR RUNE BRAZIERS TO SHATTER ITS WARD, THEN STRIKE!',
+      'THE GUARDIAN’S STONE SHIELD TURNS ASIDE EVERY BLOW. LIGHT ALL THREE FLOOR RUNE BRAZIERS TO SHATTER ITS WARD, THEN STRIKE!',
     ],
   },
 };
@@ -630,29 +630,32 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
   const amberWisps = makeWispSystem(textures.wispAmber, 40);
 
   // =========================================================================
-  // 6. TWO STONE RUNE BRAZIERS (Opposite Sides + Tall Vertical Light Beams!)
+  // 6. THREE STONE RUNE BRAZIERS (Behind Distinct Pillars + Tall Light Beams!)
   // =========================================================================
   interface BrazierNode {
-    index: 0 | 1;
+    index: 0 | 1 | 2;
     name: string;
     x: number;
     z: number;
     lit: boolean;
     beamMat: THREE.MeshBasicMaterial;
+    beamCoreMat: THREE.MeshBasicMaterial;
     runeMat: THREE.MeshBasicMaterial;
     flameGroup: THREE.Group;
     light: THREE.PointLight;
   }
 
-  const brazierConfigs: Array<{ index: 0 | 1; name: string; x: number; z: number }> = [
-    { index: 0, name: 'WEST RUNE BRAZIER', x: -7.8, z: CAVERN_CZ },
-    { index: 1, name: 'EAST RUNE BRAZIER', x: 7.8, z: CAVERN_CZ },
+  const brazierConfigs: Array<{ index: 0 | 1 | 2; name: string; x: number; z: number }> = [
+    { index: 0, name: 'WEST RUNE BRAZIER', x: -7.6, z: -1.6 },
+    { index: 1, name: 'NORTH RUNE BRAZIER', x: 0.0, z: -12.0 },
+    { index: 2, name: 'EAST RUNE BRAZIER', x: 7.6, z: -6.8 },
   ];
 
   const braziers: BrazierNode[] = [];
   const brazierPedestalGeo = trackGeo(new THREE.CylinderGeometry(0.46, 0.6, 0.92, 8));
   const brazierBowlGeo = trackGeo(new THREE.CylinderGeometry(0.58, 0.36, 0.36, 8));
-  const beamGeo = trackGeo(new THREE.CylinderGeometry(0.42, 0.68, 7.6, 12, 1, true));
+  const beamGeo = trackGeo(new THREE.CylinderGeometry(0.46, 0.72, 8.4, 12, 1, true));
+  const beamCoreGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.24, 8.4, 10, 1, true));
   const runeRingGeo = trackGeo(new THREE.PlaneGeometry(3.2, 3.2));
 
   for (const cfg of brazierConfigs) {
@@ -665,7 +668,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
         map: textures.runeFloor,
         color: 0x62d8ff,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.76,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
@@ -683,20 +686,34 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     bowl.position.y = 1.06;
     bg.add(bowl);
 
-    // Tall vertical beacon beam so pupils spot both braziers immediately in first-person!
+    // Tall vertical beacon beam + bright inner core so pupils spot all 3 braziers easily behind pillars!
     const beamMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x56c8ff,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.28,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
     const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-    beamMesh.position.y = 4.0;
+    beamMesh.position.y = 4.35;
     bg.add(beamMesh);
+
+    const beamCoreMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xaef0ff,
+        transparent: true,
+        opacity: 0.36,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const beamCoreMesh = new THREE.Mesh(beamCoreGeo, beamCoreMat);
+    beamCoreMesh.position.y = 4.35;
+    bg.add(beamCoreMesh);
 
     // Blazing Samhain fire cones (shown when lit!)
     const flameGroup = new THREE.Group();
@@ -716,7 +733,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     flameGroup.add(fInner);
     bg.add(flameGroup);
 
-    const light = new THREE.PointLight(0x52c6ff, 3.2, 10.0, 1.5);
+    const light = new THREE.PointLight(0x52c6ff, 3.4, 10.5, 1.5);
     light.position.y = 2.0;
     bg.add(light);
 
@@ -730,6 +747,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
       z: cfg.z,
       lit: false,
       beamMat,
+      beamCoreMat,
       runeMat,
       flameGroup,
       light,
@@ -930,16 +948,20 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     b.flameGroup.visible = lit;
     if (lit) {
       b.beamMat.color.setHex(0xffae2b);
-      b.beamMat.opacity = 0.34;
+      b.beamMat.opacity = 0.36;
+      b.beamCoreMat.color.setHex(0xfff099);
+      b.beamCoreMat.opacity = 0.48;
       b.runeMat.color.setHex(0xffc94d);
       b.light.color.setHex(0xff9924);
       b.light.intensity = 6.2;
     } else {
       b.beamMat.color.setHex(0x56c8ff);
-      b.beamMat.opacity = 0.24;
+      b.beamMat.opacity = 0.28;
+      b.beamCoreMat.color.setHex(0xaef0ff);
+      b.beamCoreMat.opacity = 0.36;
       b.runeMat.color.setHex(0x62d8ff);
       b.light.color.setHex(0x52c6ff);
-      b.light.intensity = 3.2;
+      b.light.intensity = 3.4;
     }
   };
 
@@ -1104,23 +1126,23 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     return best;
   };
 
-  const lightBrazier = (index: 0 | 1): BrazierLightResult => {
+  const lightBrazier = (index: 0 | 1 | 2): BrazierLightResult => {
     const b = braziers[index];
     if (!b || b.lit || bossDefeated || shieldDownTimeLeft > 0) {
       const litCount = braziers.filter((n) => n.lit).length;
-      return { newlyLit: false, bothLit: false, litCount };
+      return { newlyLit: false, allLit: false, litCount };
     }
 
     setBrazierState(b, true);
     const litCount = braziers.filter((n) => n.lit).length;
-    const bothLit = litCount === 2;
-    if (bothLit) {
+    const allLit = litCount === braziers.length;
+    if (allLit) {
       shieldDownTimeLeft = SHIELD_DOWN_DURATION;
       telegraphTimer = 0;
       clearOrbs();
-      spawnSmokeBurst(bossX, 1.7, bossZ, 12, 1.6);
+      spawnSmokeBurst(bossX, 1.7, bossZ, 14, 1.6);
     }
-    return { newlyLit: true, bothLit, litCount };
+    return { newlyLit: true, allLit, litCount };
   };
 
   const attemptStaffStrike = (): StaffStrikeResult => {
@@ -1255,9 +1277,11 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
       if (b.lit) {
         const bf = Math.sin(elapsed * 11.2 + b.index * 2.1) * 0.14;
         b.flameGroup.scale.set(1.0, 1.0 + bf, 1.0);
-        b.beamMat.opacity = 0.3 + Math.sin(elapsed * 5.0 + b.index) * 0.06;
+        b.beamMat.opacity = 0.34 + Math.sin(elapsed * 5.0 + b.index) * 0.06;
+        b.beamCoreMat.opacity = 0.46 + Math.sin(elapsed * 6.4 + b.index) * 0.08;
       } else {
-        b.beamMat.opacity = 0.2 + Math.sin(elapsed * 2.8 + b.index * 1.4) * 0.06;
+        b.beamMat.opacity = 0.25 + Math.sin(elapsed * 2.8 + b.index * 1.4) * 0.06;
+        b.beamCoreMat.opacity = 0.34 + Math.sin(elapsed * 3.4 + b.index * 1.4) * 0.08;
       }
     }
 
@@ -1494,8 +1518,8 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     get shieldDownTimeLeft() {
       return shieldDownTimeLeft;
     },
-    get braziersLit(): [boolean, boolean] {
-      return [braziers[0].lit, braziers[1].lit];
+    get braziersLit(): [boolean, boolean, boolean] {
+      return [braziers[0].lit, braziers[1].lit, braziers[2].lit];
     },
     get bossDefeated() {
       return bossDefeated;

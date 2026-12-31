@@ -253,21 +253,6 @@ export function createUisneachRelaySeed(): UisneachRelayState {
   };
 }
 
-const CASHEL_CORNERS: Array<{ x: number; y: number }> = [
-  { x: 96, y: 74 },
-  { x: 384, y: 74 },
-  { x: 96, y: 178 },
-  { x: 384, y: 178 },
-];
-
-const CASHEL_CRYSTAL_SPOTS: Array<{ x: number; y: number }> = [
-  { x: 240, y: 128 },
-  { x: 168, y: 98 },
-  { x: 312, y: 98 },
-  { x: 168, y: 158 },
-  { x: 312, y: 158 },
-  { x: 240, y: 82 },
-];
 
 /** Location 12 (Rock of Cashel): 6-HP Multi-Phase Cashel Guardian boss state */
 export function createCashelBossSeed(): CashelBossState {
@@ -292,39 +277,6 @@ export function createCashelBossSeed(): CashelBossState {
   };
 }
 
-function teleportCashelGuardian(
-  cb: CashelBossState,
-  pcx: number,
-  pcy: number,
-  hooks: ExtendedActionHooks
-) {
-  const isPhase2 = cb.hp <= 3;
-  hooks.spawnSmoke(cb.x, cb.y, '#64e8ff', 10, 62);
-  // Pick a different corner from the current one
-  const candidates = [0, 1, 2, 3].filter((idx) => idx !== cb.cornerIndex);
-  const nextCorner = candidates[Math.floor(Math.random() * candidates.length)];
-  cb.cornerIndex = nextCorner;
-  cb.x = CASHEL_CORNERS[nextCorner].x;
-  cb.y = CASHEL_CORNERS[nextCorner].y;
-  cb.state = 'shielded';
-  cb.teleportFlash = 0.4;
-  cb.teleportTimer = isPhase2 ? 3.2 : 3.9;
-  cb.fireTimer = isPhase2 ? 0.75 : 1.0;
-  cb.telegraphTimer = 0;
-  cb.hitThisStun = false;
-
-  // Spawn a glowing Crystal Switch in a random open spot away from the Guardian & player
-  const openSpots = CASHEL_CRYSTAL_SPOTS.filter(
-    (sp) => Math.hypot(sp.x - cb.x, sp.y - cb.y) > 75 && Math.hypot(sp.x - pcx, sp.y - pcy) > 36
-  );
-  const pool = openSpots.length > 0 ? openSpots : CASHEL_CRYSTAL_SPOTS;
-  const spot = pool[Math.floor(Math.random() * pool.length)];
-  cb.crystal = { x: spot.x, y: spot.y, active: true };
-
-  hooks.spawnSmoke(cb.x, cb.y, '#64e8ff', 12, 68);
-  hooks.spawnSmoke(spot.x, spot.y, '#7cf5ff', 8, 52);
-  playRetroBeacon(hooks.muted);
-}
 
 export function createExtendedRoomSeed(locationId: RpgLocationId): ExtendedRoomSeed {
   let playerX = 232;
@@ -514,17 +466,16 @@ export function createExtendedRoomSeed(locationId: RpgLocationId): ExtendedRoomS
     ];
   } else if (locationId === 'cashel') {
     playerX = 232;
-    playerY = 214;
+    playerY = 212;
     walls = [
       { x: 0, y: 0, w: 480, h: 36 },
       { x: 0, y: 36, w: 48, h: 234 },
       { x: 432, y: 36, w: 48, h: 234 },
       { x: 48, y: 240, w: 384, h: 30 },
-      // Ruined cathedral south gateway columns (wide 88px courtyard opening at x: 196..284)
-      { x: 48, y: 196, w: 148, h: 10 },
-      { x: 284, y: 196, w: 148, h: 10 },
+      // Central Locked Relic Vault base
+      { x: 216, y: 112, w: 48, h: 30 },
     ];
-    // ZERO floating collectibles in Location 12 — defeat the 6-HP Cashel Guardian!
+    // ZERO floating collectibles in Location 12 — solve the 4-letter Ogham Code-Breaker Vault!
     collectibles = [];
   }
 
@@ -550,6 +501,7 @@ export interface ExtendedActionHooks {
   damagePlayer: () => void;
   showNotice: (msg: string) => void;
   openCroaghQuiz: () => void;
+  openCashelVault: () => void;
 }
 
 /** Handles location-specific A-button actions for Locations 1-3 & 8-12. Returns true if consumed before generic swing. */
@@ -664,6 +616,15 @@ export function handleExtendedPreSwingAction(
     }
   }
 
+  // Location 12: Rock of Cashel — Open 4-Letter Ogham Code-Breaker Dial at Central Relic Vault
+  if (s.locationId === 'cashel' && !s.cashelVaultUnlocked) {
+    if (Math.hypot(pcx - 240, pcy - 127) <= 44) {
+      playRetroStart(hooks.muted);
+      hooks.openCashelVault();
+      return true;
+    }
+  }
+
   return false;
 }
 
@@ -713,76 +674,7 @@ export function handleExtendedSwingCombat(
     }
   }
 
-  // Location 12: Rock of Cashel — Strike Crystal Switch, Stunned Cashel Guardian, or Phase 2 Stone Minion!
-  if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
-    const cb = s.cashelBoss;
-
-    // 1. Strike glowing Crystal Switch -> shatters Guardian's blue barrier & stuns it for 3 seconds!
-    if (
-      cb.state === 'shielded' &&
-      cb.crystal.active &&
-      Math.hypot(pcx - cb.crystal.x, pcy - cb.crystal.y) <= 44
-    ) {
-      cb.crystal.active = false;
-      cb.state = 'stunned';
-      cb.stunTimer = 3.0;
-      cb.hitThisStun = false;
-      cb.telegraphTimer = 0;
-      s.screenShake = 0.22;
-      playStoneGrind(hooks.muted);
-      playRetroBeacon(hooks.muted);
-      hooks.spawnSmoke(cb.crystal.x, cb.crystal.y, '#7cf5ff', 14, 74);
-      hooks.spawnSmoke(cb.x, cb.y, '#40c8ff', 16, 82);
-      hooks.spawnSmoke(cb.x, cb.y, '#ffe047', 12, 68);
-      hooks.showNotice('BARRIER SHATTERED! RUSH IN & STRIKE THE GUARDIAN (3s)!');
-      return;
-    }
-
-    // 2. Strike The Cashel Guardian (only vulnerable while stunned; strictly 1 damage per stun window!)
-    if (Math.hypot(pcx - cb.x, pcy - cb.y) <= 52) {
-      if (cb.state === 'stunned' && !cb.hitThisStun) {
-        cb.hp -= 1;
-        cb.hitThisStun = true;
-        cb.flashTimer = 0.55;
-        s.screenShake = 0.26;
-        playRetroBossHit(hooks.muted);
-        hooks.spawnSmoke(cb.x, cb.y - 4, '#fff5b8', 18, 88);
-
-        if (cb.hp <= 0) {
-          cb.state = 'defeated';
-          cb.shards = [];
-          cb.crystal.active = false;
-          cb.minion.active = false;
-          playRetroStageClear(hooks.muted);
-          hooks.spawnSmoke(cb.x, cb.y, '#f8cc28', 26, 98);
-          hooks.spawnSmoke(cb.x, cb.y, '#fff5b8', 22, 90);
-          hooks.spawnSmoke(cb.x, cb.y, '#90e0ef', 18, 84);
-          s.relicDrop = { x: 240, y: 128, spawned: true, collected: false };
-          hooks.showNotice('THE CASHEL GUARDIAN SHATTERED! CLAIM THE FINAL RELIC!');
-        } else {
-          cb.stunTimer = Math.min(cb.stunTimer, 0.35);
-          if (cb.hp === 3 && !cb.minion.active) {
-            cb.minion = { active: true, x: 240, y: 128, vx: 44, vy: 28, stunTimer: 0 };
-            hooks.spawnSmoke(240, 128, '#ff9829', 16, 76);
-            hooks.showNotice('PHASE 2! STONE MINION SUMMONED & FASTER STONE SHARDS!');
-          }
-        }
-        return;
-      } else if (cb.state === 'shielded' || cb.state === 'idle') {
-        playRetroBump(hooks.muted);
-        hooks.spawnSmoke(cb.x, cb.y, '#40c8ff', 9, 58);
-        hooks.showNotice('BLUE BARRIER ACTIVE! STRIKE THE GLOWING CRYSTAL SWITCH FIRST!');
-        return;
-      }
-    }
-
-    // 3. Bonk Phase 2 patrolling Stone Minion to stun it briefly!
-    if (cb.minion.active && Math.hypot(pcx - cb.minion.x, pcy - cb.minion.y) <= 42) {
-      cb.minion.stunTimer = 1.8;
-      playRetroBonk(hooks.muted);
-      hooks.spawnSmoke(cb.minion.x, cb.minion.y - 4, '#ffe066', 10, 56);
-    }
-  }
+  // Location 12 is now a peaceful Ogham Code-Breaker Vault (no boss combat)
 }
 
 /** Per-frame update loop for Locations 1-3 & 8-12 */
@@ -1213,105 +1105,7 @@ export function stepExtendedLocation(
     }
   }
 
-  // Location 12 — Rock of Cashel: Final Multi-Phase Boss Arena (The Cashel Guardian, 6 HP)
-  if (s.locationId === 'cashel') {
-    const cb = s.cashelBoss;
-    if (cb.flashTimer > 0) cb.flashTimer = Math.max(0, cb.flashTimer - dt);
-    if (cb.teleportFlash > 0) cb.teleportFlash = Math.max(0, cb.teleportFlash - dt);
-
-    const isPhase2 = cb.hp <= 3;
-
-    if (!s.cashelActive && cb.state === 'idle' && p.y < 174) {
-      s.cashelActive = true;
-      playRetroStart(hooks.muted);
-      teleportCashelGuardian(cb, pcx, pcy, hooks);
-    }
-
-    if (s.cashelActive && cb.state !== 'defeated') {
-      if (cb.state === 'shielded') {
-        // Telegraph and fire 3-way spreads of stone shards toward the player
-        if (cb.telegraphTimer > 0) {
-          cb.telegraphTimer -= dt;
-          if (cb.telegraphTimer <= 0) {
-            const shardSpeed = isPhase2 ? 166 : 132;
-            for (const offset of [-0.34, 0, 0.34]) {
-              const ang = cb.telegraphAngle + offset;
-              cb.shards.push({
-                id: extraTimers.spearId++,
-                x: cb.x + Math.cos(ang) * 16,
-                y: cb.y + Math.sin(ang) * 16,
-                vx: Math.cos(ang) * shardSpeed,
-                vy: Math.sin(ang) * shardSpeed,
-                active: true,
-              });
-            }
-            playRetroBump(hooks.muted);
-          }
-        } else {
-          cb.fireTimer -= dt;
-          if (cb.fireTimer <= 0) {
-            cb.telegraphAngle = Math.atan2(pcy - cb.y, pcx - cb.x);
-            cb.telegraphTimer = isPhase2 ? 0.52 : 0.62;
-            cb.fireTimer = isPhase2 ? 1.45 : 1.75;
-          }
-
-          // Periodically teleport between the four ruined courtyard corners & respawn Crystal Switch
-          cb.teleportTimer -= dt;
-          if (cb.teleportTimer <= 0) {
-            teleportCashelGuardian(cb, pcx, pcy, hooks);
-          }
-        }
-
-        if (Math.hypot(pcx - cb.x, pcy - cb.y) <= 24) {
-          hooks.damagePlayer();
-        }
-      } else if (cb.state === 'stunned') {
-        cb.stunTimer -= dt;
-        if (cb.stunTimer <= 0) {
-          teleportCashelGuardian(cb, pcx, pcy, hooks);
-        }
-      }
-
-      // Phase 2 Patrolling Stone Minion (pressures the courtyard at <= 3 HP)
-      if (cb.minion.active) {
-        const m = cb.minion;
-        if (m.stunTimer > 0) {
-          m.stunTimer = Math.max(0, m.stunTimer - dt);
-        } else {
-          const dx = pcx - m.x;
-          const dy = pcy - m.y;
-          const dist = Math.max(1, Math.hypot(dx, dy));
-          const mSpeed = 46;
-          m.x = Math.max(66, Math.min(414, m.x + (dx / dist) * mSpeed * dt));
-          m.y = Math.max(54, Math.min(182, m.y + (dy / dist) * mSpeed * dt));
-          if (Math.hypot(pcx - m.x, pcy - m.y) <= 16) {
-            hooks.damagePlayer();
-          }
-        }
-      }
-    }
-
-    // Update 3-way stone shards
-    for (let i = cb.shards.length - 1; i >= 0; i--) {
-      const sh = cb.shards[i];
-      if (!sh.active) {
-        cb.shards.splice(i, 1);
-        continue;
-      }
-      sh.x += sh.vx * dt;
-      sh.y += sh.vy * dt;
-      if (sh.x < 50 || sh.x > 430 || sh.y < 38 || sh.y > 236) {
-        sh.active = false;
-        hooks.spawnSmoke(sh.x, sh.y, '#9eb0c2', 4, 38);
-        continue;
-      }
-      if (Math.hypot(pcx - sh.x, pcy - sh.y) <= 11) {
-        sh.active = false;
-        hooks.spawnSmoke(sh.x, sh.y, '#ff8888', 7, 50);
-        hooks.damagePlayer();
-      }
-    }
-  }
+  // Location 12 — Rock of Cashel: Peaceful Ogham Code-Breaker Courtyard (no boss loop needed)
 }
 
 /** Computes contextual prompt for Locations 1-3 & 8-12 */
@@ -1357,22 +1151,14 @@ export function getExtendedPrompt(
     }
     return { prompt: null, label: 'BONK' };
   }
-  if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
-    const cb = s.cashelBoss;
-    if (
-      cb.state === 'shielded' &&
-      cb.crystal.active &&
-      Math.hypot(pcx - cb.crystal.x, pcy - cb.crystal.y) <= 46
-    ) {
+  if (s.locationId === 'cashel') {
+    if (!s.cashelVaultUnlocked && Math.hypot(pcx - 240, pcy - 127) <= 44) {
       return {
-        prompt: { x: cb.crystal.x, y: cb.crystal.y - 16, text: 'A: SHATTER CRYSTAL!' },
-        label: 'CRYSTAL!',
+        prompt: { x: 240, y: 106, text: 'A: CODE VAULT' },
+        label: 'UNLOCK',
       };
     }
-    if (cb.state === 'stunned' && !cb.hitThisStun && Math.hypot(pcx - cb.x, pcy - cb.y) <= 56) {
-      return { prompt: { x: cb.x, y: cb.y - 24, text: 'A: STRIKE GUARDIAN!' }, label: 'STRIKE!' };
-    }
-    return { prompt: null, label: 'SWING' };
+    return { prompt: null, label: 'ACTION' };
   }
   return { prompt: null, label: 'ACTION' };
 }

@@ -23,6 +23,7 @@ export interface RpgDialogue {
   speaker: string;
   kind: 'tablet' | 'npc';
   lines: string[];
+  oghamKeyLetters?: readonly string[];
 }
 
 export type RpgNpcKind =
@@ -158,16 +159,14 @@ export const RPG_LOCATIONS: RpgLocationMeta[] = [
     title: '6. NAVAN FORT',
     shortTitle: 'Navan Fort',
     compactLabel: 'Navan',
-    subtitle: 'EMAIN MACHA · BOSS: SPECTRAL HOUND OF CULANN (6 HP)',
-    objectiveHint: 'BAIT RED DASH CHARGES INTO A WOODEN PILLAR TO STUN THE HOUND, THEN STRIKE WITH A!',
+    subtitle: 'EMAIN MACHA · CELTIC MEMORY SANCTUARY',
+    objectiveHint: 'TALK TO THE ROYAL STORYTELLER & PRESS A AT THE CENTRAL MEMORY ALTAR TO MATCH ALL 6 CELTIC PAIRS!',
     relicId: 'red_branch_shield',
     relicName: 'Red Branch Shield',
     relicLore:
-      'Carried by Ulster’s bravest Red Branch Knights in honour of young Setanta, who earned the name Cú Chulainn at Emain Macha!',
+      'Carried by Ulster’s bravest Red Branch Knights at Emain Macha, the ancient royal capital of Ulster!',
     relicAccent: '#e85d44',
-    hasBoss: true,
-    bossName: 'SPECTRAL HOUND OF CULANN',
-    bossMaxHp: 6,
+    hasBoss: false,
   },
   {
     id: 'dun',
@@ -206,7 +205,7 @@ export const RPG_LOCATIONS: RpgLocationMeta[] = [
     shortTitle: 'Rathcroghan',
     compactLabel: 'Cave',
     subtitle: 'CAVE OF THE CATS • BOSS: OTHERWORLD GUARDIAN',
-    objectiveHint: 'STEP ON 2 FLOOR RUNES TO DROP THE GUARDIAN’S SHIELD, THEN PRESS A TO STRIKE!',
+    objectiveHint: 'LIGHT ALL 3 FLOOR RUNE BRAZIERS TO DROP THE GUARDIAN’S SHIELD, THEN PRESS A TO STRIKE!',
     relicId: 'samhain_lantern',
     relicName: 'Samhain Lantern',
     relicLore:
@@ -252,16 +251,14 @@ export const RPG_LOCATIONS: RpgLocationMeta[] = [
     title: '12. ROCK OF CASHEL',
     shortTitle: 'Rock of Cashel',
     compactLabel: 'Cashel',
-    subtitle: 'FINAL BOSS: THE CASHEL GUARDIAN',
-    objectiveHint: 'STRIKE THE GLOWING CRYSTAL SWITCH WITH A TO BREAK THE BLUE BARRIER, THEN STRIKE THE GUARDIAN!',
+    subtitle: 'RUINED CATHEDRAL · OGHAM CODE-BREAKER VAULT',
+    objectiveHint: 'READ ALL 3 CARVED OGHAM KEY STONES & PRESS A AT THE CENTRAL RELIC VAULT TO CRACK THE 4-LETTER CODE!',
     relicId: 'cashel_high_cross',
     relicName: 'Cashel High Cross',
     relicLore:
       'A finely carved stone High Cross from the seat of the Kings of Munster, uniting Ancient Celtic artistry with early Christian Ireland!',
     relicAccent: '#90e0ef',
-    hasBoss: true,
-    bossName: 'THE CASHEL GUARDIAN',
-    bossMaxHp: 6,
+    hasBoss: false,
   },
 ];
 
@@ -458,20 +455,20 @@ export const LOCATION_INTERACTABLES: Record<RpgLocationId, RpgInteractable[]> = 
   ],
   navan: [
     {
-      id: 'nv_bard',
-      x: 68,
-      y: 212,
+      id: 'nv_storyteller',
+      x: 136,
+      y: 204,
       w: 20,
       h: 24,
       kind: 'bard',
       label: 'TALK',
       dialogue: {
-        speaker: 'BARD FERGUS OF ULSTER',
+        speaker: 'ROYAL STORYTELLER FERGUS',
         kind: 'npc',
         lines: [
-          'WELCOME TO EMAIN MACHA, THE GREAT TIMBER RINGFORT OF ULSTER’S RED BRANCH KNIGHTS!',
-          'THE SPECTRAL HOUND OF CULANN CANNOT BE HARMED WHILE PROWLING! STAND BEFORE A WOODEN SUPPORT PILLAR AND DODGE ASIDE WHEN IT FLASHES RED!',
-          'WHEN IT CRASHES HEAD-FIRST INTO A PILLAR, RUSH IN AND PRESS A TO STRIKE! WATCH OUT AT 3 HP — IT CHAINS A DOUBLE DASH!',
+          'FÁILTE TO EMAIN MACHA (NAVAN FORT) — THE ANCIENT ROYAL CAPITAL OF ULSTER AND HOME OF THE BRAVE RED BRANCH KNIGHTS!',
+          'IN THIS GREAT TIMBER RINGFORT, KINGS, BARDS, AND STORYTELLERS KEPT CELTIC LEGENDS ALIVE BY MEMORY ALONE FOR GENERATIONS!',
+          'STEP UP TO THE CENTRAL MEMORY ALTAR AND PRESS A TO MATCH ALL 6 CELTIC ARTEFACT PAIRS WITH FEWER THAN 5 WRONG GUESSES TO EARN THE RED BRANCH SHIELD!',
         ],
       },
     },
@@ -661,8 +658,8 @@ export const LOCATION_INTERACTABLES: Record<RpgLocationId, RpgInteractable[]> = 
   cashel: [
     {
       id: 'rc_bard',
-      x: 138,
-      y: 212,
+      x: 152,
+      y: 208,
       w: 20,
       h: 24,
       kind: 'munster_bard',
@@ -671,25 +668,60 @@ export const LOCATION_INTERACTABLES: Record<RpgLocationId, RpgInteractable[]> = 
         speaker: 'MUNSTER BARD CIAN',
         kind: 'npc',
         lines: [
-          'HAIL, HERO! THE CASHEL GUARDIAN AWAITS IN THE RUINED LIMESTONE CATHEDRAL COURTYARD ABOVE!',
-          'ITS BLUE BARRIER BLOCKS ALL ATTACKS! DODGE ITS 3-WAY STONE SHARDS, STRIKE THE GLOWING CRYSTAL SWITCH WITH A TO STUN IT, THEN STRIKE THE GUARDIAN!',
+          'FÁILTE TO THE ROCK OF CASHEL — HIGH ABOVE THE GOLDEN VALE, THE ANCIENT ROYAL STRONGHOLD OF THE KINGS OF MUNSTER!',
+          'THE 12TH RELIC IS SEALED INSIDE THE CENTRAL RELIC VAULT BEHIND A 4-SYMBOL OGHAM CODE. INSPECT ALL 3 CARVED OGHAM KEY STONES AROUND THE COURTYARD TO LEARN THE CIPHER!',
+          'THEN PRESS A AT THE CENTRAL RELIC VAULT TO DIAL THE 4-LETTER WORD! BE CAREFUL — A WRONG CODE COSTS 1 HEART!',
         ],
       },
     },
     {
-      id: 'rc_cashel_tablet',
-      x: 324,
-      y: 212,
+      id: 'rc_key_1',
+      x: 84,
+      y: 118,
       w: 18,
       h: 22,
       kind: 'tablet',
-      label: 'READ',
+      label: 'KEY STONE I',
       dialogue: {
-        speaker: 'MUNSTER ROYAL TABLET',
+        speaker: 'OGHAM KEY STONE I (WEST)',
         kind: 'tablet',
+        oghamKeyLetters: ['K', 'A', 'T'],
         lines: [
-          'RISING HIGH ABOVE THE GOLDEN VALE, THE ROCK OF CASHEL WAS THE ROYAL FORTRESS OF THE KINGS OF MUNSTER.',
-          'BEWARE: AT HALF HEALTH (3 HP), THE CASHEL GUARDIAN SUMMONS A PATROLLING STONE MINION AND FIRES FASTER STONE SHARDS!',
+          'CARVED OGHAM CIPHER CLUE I: 2 NOTCHES RIGHT = K  ·  1 NOTCH ACROSS = A  ·  3 NOTCHES RIGHT = T',
+        ],
+      },
+    },
+    {
+      id: 'rc_key_2',
+      x: 231,
+      y: 50,
+      w: 18,
+      h: 22,
+      kind: 'tablet',
+      label: 'KEY STONE II',
+      dialogue: {
+        speaker: 'OGHAM KEY STONE II (NORTH)',
+        kind: 'tablet',
+        oghamKeyLetters: ['I', 'N', 'R'],
+        lines: [
+          'CARVED OGHAM CIPHER CLUE II: 4 NOTCHES ACROSS = I  ·  3 NOTCHES LEFT = N  ·  2 NOTCHES LEFT = R',
+        ],
+      },
+    },
+    {
+      id: 'rc_key_3',
+      x: 378,
+      y: 118,
+      w: 18,
+      h: 22,
+      kind: 'tablet',
+      label: 'KEY STONE III',
+      dialogue: {
+        speaker: 'OGHAM KEY STONE III (EAST)',
+        kind: 'tablet',
+        oghamKeyLetters: ['G', 'S', 'E'],
+        lines: [
+          'CARVED OGHAM CIPHER CLUE III: 2 SLANTED NOTCHES = G  ·  4 NOTCHES LEFT = S  ·  3 SLANTED NOTCHES = E',
         ],
       },
     },

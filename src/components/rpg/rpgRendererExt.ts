@@ -1213,12 +1213,11 @@ function drawCroaghRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 }
 
 /* ========================================================================= */
-/* LOCATION 12 — ROCK OF CASHEL (Final Multi-Phase Boss: Cashel Guardian)    */
+/* LOCATION 12 — ROCK OF CASHEL (Ruined Cathedral Ogham Code-Breaker Vault)  */
 /* ========================================================================= */
 function drawCashelRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  const cb = s.cashelBoss;
-  const pulse = 0.5 + 0.5 * Math.sin(s.time * 6.0);
-  const isPhase2 = cb.hp <= 3;
+  const pulse = 0.5 + 0.5 * Math.sin(s.time * 4.8);
+  const unlocked = s.cashelVaultUnlocked;
 
   // Emerald Golden Vale grass surrounding the rocky Cashel limestone outcrop
   fillTiledFloor(ctx, 'grass', 0, 0, RPG_W, RPG_H);
@@ -1227,218 +1226,147 @@ function drawCashelRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   drawCobbleWall(ctx, 32, 20, 416, 232, 'limestone', true);
   fillTiledFloor(ctx, 'limestoneFloor', 48, 36, 384, 202);
 
-  // Weathered ruined cathedral nave mosaic & Celtic High Cross emblem at center (240, 128)
-  ctx.fillStyle = '#8f9daa';
-  ctx.fillRect(232, 92, 16, 72);
-  ctx.fillRect(208, 118, 64, 16);
-  ctx.strokeStyle = isPhase2 && cb.state !== 'defeated' ? '#c86a5a' : '#8f9daa';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(220, 108, 40, 36);
+  // Weathered cathedral stone aisles linking the 3 Carved Ogham Key Stones to the central Relic Vault
+  fillTiledFloor(ctx, 'dirtPath', 100, 120, 280, 18); // West <-> East Key Stone aisle
+  fillTiledFloor(ctx, 'dirtPath', 230, 68, 20, 154); // North Key Stone <-> Vault <-> South Entrance
 
-  // 4 Corner Teleport Rune Pads (NW, NE, SW, SE) so pupils can read the Guardian's corners
-  const corners = [
-    { x: 96, y: 74 },
-    { x: 384, y: 74 },
-    { x: 96, y: 178 },
-    { x: 384, y: 178 },
-  ];
-  for (let i = 0; i < corners.length; i++) {
-    const c = corners[i];
-    const isActiveCorner = cb.state !== 'defeated' && cb.state !== 'idle' && cb.cornerIndex === i;
-    ctx.strokeStyle = isActiveCorner
-      ? `rgba(80, 215, 255, ${(0.45 + pulse * 0.35).toFixed(2)})`
-      : 'rgba(130, 150, 170, 0.38)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, 16, 0, Math.PI * 2);
-    ctx.stroke();
-  }
+  // Carved stone Celtic Cross courtyard inlay surrounding the central Relic Vault
+  ctx.strokeStyle = unlocked ? 'rgba(125, 255, 142, 0.52)' : 'rgba(144, 224, 239, 0.38)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(240, 127, 46, 0, Math.PI * 2);
+  ctx.stroke();
 
   // Ruined cathedral walls & gateway battlements
   for (const w of s.walls) {
+    if (w.x === 216 && w.y === 112) continue; // Drawn as the detailed Relic Vault below
     drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'limestone', w.y < 232);
   }
 
-  // Ruined Gothic cathedral window arches & Royal Munster banners along north wall
-  for (const bx of [96, 172, 308, 384]) {
+  // Ruined Gothic cathedral window arches & Royal Munster blue-and-gold banners along north wall
+  for (const bx of [96, 168, 312, 384]) {
     ctx.fillStyle = '#122c5c';
     ctx.fillRect(bx - 8, 22, 16, 14);
     ctx.fillStyle = '#f8cc28';
     ctx.fillRect(bx - 4, 26, 8, 6);
   }
 
-  // Glowing Crystal Switch in open courtyard (strike with A to shatter Guardian's blue barrier!)
-  if (cb.crystal.active && cb.state === 'shielded') {
-    const kx = px(cb.crystal.x);
-    const ky = px(cb.crystal.y);
-    const bob = Math.round(Math.sin(s.time * 6.5) * 2);
-    drawOvalShadow(ctx, kx, ky + 11, 12, 4);
-    // Pulsing cyan target halo
-    ctx.fillStyle = `rgba(74, 232, 255, ${(0.22 + pulse * 0.2).toFixed(2)})`;
-    ctx.fillRect(kx - 15, ky - 15, 30, 30);
-    ctx.strokeStyle = '#7cf5ff';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(kx - 13, ky - 13, 26, 26);
-    // Stone socket base
-    ctx.fillStyle = '#252c36';
-    ctx.fillRect(kx - 9, ky + 2, 18, 8);
-    ctx.fillStyle = '#7d8a96';
-    ctx.fillRect(kx - 7, ky + 3, 14, 5);
-    // Faceted glowing crystal obelisk
-    ctx.fillStyle = '#0d2638';
-    ctx.fillRect(kx - 6, ky - 12 + bob, 12, 16);
-    ctx.fillStyle = '#29c8ff';
-    ctx.fillRect(kx - 4, ky - 10 + bob, 8, 12);
-    ctx.fillStyle = '#c8fbff';
-    ctx.fillRect(kx - 2, ky - 8 + bob, 4, 8);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(kx - 1, ky - 7 + bob, 2, 4);
-    // Crisp Hi-DPI "CRYSTAL" tag underneath
-    drawCrispLabelBox(ctx, kx, ky + 17, 'CRYSTAL', {
-      fontSize: 14,
-      textColor: '#ffffff',
-      borderColor: '#5ef2ff',
-      padX: 8,
-      padY: 4,
+  // Warm ceremonial cathedral corner braziers
+  for (const [tx, ty] of [
+    [64, 52],
+    [416, 52],
+    [64, 186],
+    [416, 186],
+  ]) {
+    drawTorchlightPool(ctx, tx, ty, s.time, tx * 0.02, 'warm');
+    const fl = Math.floor(s.time * 10 + tx) % 2;
+    ctx.fillStyle = '#1a1e24';
+    ctx.fillRect(tx - 5, ty - 5, 10, 10);
+    ctx.fillStyle = '#ff7b29';
+    ctx.fillRect(tx - 3, ty - 7 - fl, 6, 7 + fl);
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(tx - 1, ty - 5, 2, 4);
+  }
+
+  // Subtle carved stone circles & crisp labels underneath the 3 Ogham Key Stones
+  const keyMarkers: Array<{ x: number; y: number; label: string }> = [
+    { x: 93, y: 129, label: 'KEY STONE I' },
+    { x: 240, y: 61, label: 'KEY STONE II' },
+    { x: 387, y: 129, label: 'KEY STONE III' },
+  ];
+  for (const km of keyMarkers) {
+    ctx.fillStyle = `rgba(144, 224, 239, ${(0.16 + pulse * 0.1).toFixed(2)})`;
+    ctx.fillRect(km.x - 16, km.y - 16, 32, 32);
+    drawCrispLabelBox(ctx, km.x, km.y + 19, km.label, {
+      fontSize: 13,
+      textColor: '#cbefff',
+      borderColor: '#90e0ef',
+      padX: 7,
+      padY: 3,
     });
   }
 
-  // Telegraph sightlines for The Cashel Guardian's 3-way stone shard spread!
-  if (cb.state === 'shielded' && cb.telegraphTimer > 0) {
-    const blink = Math.floor(s.time * 18) % 2 === 0;
-    ctx.save();
-    ctx.strokeStyle = blink ? 'rgba(255, 224, 102, 0.85)' : 'rgba(255, 92, 64, 0.72)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([5, 5]);
-    for (const offset of [-0.34, 0, 0.34]) {
-      const ang = cb.telegraphAngle + offset;
-      ctx.beginPath();
-      ctx.moveTo(cb.x, cb.y);
-      ctx.lineTo(cb.x + Math.cos(ang) * 95, cb.y + Math.sin(ang) * 95);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+  // Central LOCKED RELIC VAULT displaying the 4 carved Ogham symbols on stone (x: 216..264, y: 112..142)
+  const vx = 216;
+  const vy = 112;
+  const vw = 48;
+  const vh = 30;
+  drawOvalShadow(ctx, 240, vy + vh + 3, 28, 6);
 
-  // Phase 2 Patrolling Stone Minion!
-  if (cb.minion.active && cb.state !== 'defeated') {
-    const mx = px(cb.minion.x);
-    const my = px(cb.minion.y);
-    const stunned = cb.minion.stunTimer > 0;
-    const bob = stunned ? 0 : Math.floor(s.time * 9) % 2;
-    drawOvalShadow(ctx, mx, my + 12, 10, 4);
-    ctx.fillStyle = '#181c22';
-    ctx.fillRect(mx - 10, my - 10 + bob, 20, 20);
-    ctx.fillStyle = stunned ? '#a8a28c' : '#6c7782';
-    ctx.fillRect(mx - 8, my - 8 + bob, 16, 16);
-    ctx.fillStyle = '#9aa8b5';
-    ctx.fillRect(mx - 6, my - 7 + bob, 12, 5);
-    // Glowing orange eyes (yellow when briefly bonked)
-    ctx.fillStyle = stunned ? '#ffe047' : '#ff6b2b';
-    ctx.fillRect(mx - 5, my - 3 + bob, 3, 3);
-    ctx.fillRect(mx + 2, my - 3 + bob, 3, 3);
-    if (stunned) {
-      const a = s.time * 8;
-      ctx.fillStyle = '#ffe047';
-      ctx.fillRect(px(mx + Math.cos(a) * 8) - 2, my - 14, 4, 4);
-      ctx.fillRect(px(mx + Math.cos(a + Math.PI) * 8) - 2, my - 14, 4, 4);
-    }
-  }
+  // Glowing arcane/golden aura around the Relic Vault
+  ctx.fillStyle = unlocked
+    ? `rgba(125, 255, 142, ${(0.28 + pulse * 0.16).toFixed(2)})`
+    : `rgba(144, 224, 239, ${(0.2 + pulse * 0.16).toFixed(2)})`;
+  ctx.fillRect(vx - 6, vy - 8, vw + 12, vh + 14);
 
-  // The Cashel Guardian (6-HP Final Boss)
-  if (cb.state !== 'defeated') {
-    const gx = px(cb.x);
-    const gy = px(cb.y);
-    const hover = cb.state === 'stunned' ? 0 : Math.round(Math.sin(s.time * 4.2) * 2);
-    const hitFlash = cb.flashTimer > 0 && Math.floor(cb.flashTimer * 22) % 2 === 0;
-    const yellowStun = cb.state === 'stunned' && Math.floor(s.time * 12) % 2 === 0;
+  // Monumental carved Munster limestone Relic Vault chest/shrine
+  ctx.fillStyle = '#121822';
+  ctx.fillRect(vx - 2, vy - 4, vw + 4, vh + 6);
+  ctx.fillStyle = '#5c6a78';
+  ctx.fillRect(vx, vy - 2, vw, vh + 2);
+  ctx.fillStyle = '#8d9dab';
+  ctx.fillRect(vx + 2, vy - 2, vw - 4, 8);
+  // Dark recessed Ogham cipher face plate displaying 4 carved vertical Ogham symbols
+  ctx.fillStyle = '#141e2e';
+  ctx.fillRect(vx + 4, vy + 7, vw - 8, 17);
+  ctx.strokeStyle = unlocked ? '#7dff8e' : '#f8cc28';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(vx + 4.5, vy + 7.5, vw - 9, 16);
 
-    // Teleport arrival shimmer ring
-    if (cb.teleportFlash > 0) {
-      ctx.strokeStyle = `rgba(110, 232, 255, ${(cb.teleportFlash * 2).toFixed(2)})`;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(gx, gy, 24 + (0.4 - cb.teleportFlash) * 30, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    drawOvalShadow(ctx, gx, gy + 17, 17, 5);
-
-    // Ancient Cathedral Guardian stone-armour cloak & mitre/crown silhouette
-    ctx.fillStyle = hitFlash ? '#ffffff' : yellowStun ? '#ffe047' : '#161b26';
-    ctx.fillRect(gx - 14, gy - 16 + hover, 28, 30);
-    ctx.fillStyle = hitFlash
-      ? '#fff5b8'
-      : yellowStun
-        ? '#fff282'
-        : isPhase2
-          ? '#3b244d'
-          : '#253c66';
-    ctx.fillRect(gx - 12, gy - 10 + hover, 24, 22);
-    // Carved limestone shoulder pauldrons & golden High Cross chest crest
-    ctx.fillStyle = yellowStun ? '#f8cc28' : '#96a5b4';
-    ctx.fillRect(gx - 13, gy - 10 + hover, 6, 8);
-    ctx.fillRect(gx + 7, gy - 10 + hover, 6, 8);
-    ctx.fillStyle = '#f8cc28';
-    ctx.fillRect(gx - 2, gy - 6 + hover, 4, 12);
-    ctx.fillRect(gx - 6, gy - 3 + hover, 12, 3);
-    // Stone helm & glowing arcane eyes
-    ctx.fillStyle = yellowStun ? '#fff5b8' : '#b7c4d0';
-    ctx.fillRect(gx - 7, gy - 16 + hover, 14, 9);
-    ctx.fillStyle = '#f8cc28';
-    ctx.fillRect(gx - 8, gy - 20 + hover, 16, 4);
-    ctx.fillStyle = cb.state === 'stunned' ? '#1a1408' : isPhase2 ? '#ff5740' : '#64e8ff';
-    ctx.fillRect(gx - 4, gy - 13 + hover, 3, 3);
-    ctx.fillRect(gx + 1, gy - 13 + hover, 3, 3);
-
-    // Glowing Blue Barrier when shielded or idle!
-    if (cb.state === 'shielded' || cb.state === 'idle') {
-      ctx.save();
-      ctx.fillStyle = `rgba(48, 178, 255, ${(0.16 + pulse * 0.1).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(gx, gy - 2 + hover, 23, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = isPhase2 ? '#76d8ff' : '#40c8ff';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(gx, gy - 2 + hover, 23, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(gx, gy - 2 + hover, 20, s.time * 2, s.time * 2 + 1.4);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Circling yellow dizzy stars when Barrier is shattered (STUNNED for 3s!)
-    if (cb.state === 'stunned') {
-      for (let i = 0; i < 3; i++) {
-        const ang = s.time * 7 + (i * Math.PI * 2) / 3;
-        const sx = px(gx + Math.cos(ang) * 16);
-        const sy = px(gy - 24 + Math.sin(ang) * 5);
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(sx - 3, sy - 3, 7, 7);
-        ctx.fillStyle = i % 2 === 0 ? '#ffe047' : '#ffffff';
-        ctx.fillRect(sx - 2, sy - 2, 5, 5);
-      }
+  // 4 mini carved Ogham stemlines + notch strokes on the vault door (K · I · N · G)
+  const slotXs = [vx + 10, vx + 19, vx + 28, vx + 37];
+  for (let i = 0; i < 4; i++) {
+    const sx = slotXs[i];
+    ctx.fillStyle = '#cfd8e3';
+    ctx.fillRect(sx, vy + 10, 1, 11);
+    ctx.fillStyle = unlocked ? '#7dff8e' : '#ffe875';
+    if (i === 0) {
+      // K: 2 right
+      ctx.fillRect(sx + 1, vy + 12, 3, 2);
+      ctx.fillRect(sx + 1, vy + 16, 3, 2);
+    } else if (i === 1) {
+      // I: 4 across
+      ctx.fillRect(sx - 2, vy + 10, 5, 1);
+      ctx.fillRect(sx - 2, vy + 13, 5, 1);
+      ctx.fillRect(sx - 2, vy + 16, 5, 1);
+      ctx.fillRect(sx - 2, vy + 19, 5, 1);
+    } else if (i === 2) {
+      // N: 3 left
+      ctx.fillRect(sx - 3, vy + 11, 3, 2);
+      ctx.fillRect(sx - 3, vy + 14, 3, 2);
+      ctx.fillRect(sx - 3, vy + 17, 3, 2);
+    } else {
+      // G: 2 slant
+      ctx.fillRect(sx - 2, vy + 13, 2, 2);
+      ctx.fillRect(sx + 1, vy + 11, 2, 2);
+      ctx.fillRect(sx - 2, vy + 18, 2, 2);
+      ctx.fillRect(sx + 1, vy + 16, 2, 2);
     }
   }
 
-  // 3-Way Stone Shard Projectiles
-  for (const sh of cb.shards) {
-    if (!sh.active) continue;
-    const sx = px(sh.x);
-    const sy = px(sh.y);
-    ctx.fillStyle = 'rgba(92, 214, 255, 0.35)';
-    ctx.fillRect(sx - 6, sy - 6, 12, 12);
-    ctx.fillStyle = '#1b2029';
-    ctx.fillRect(sx - 5, sy - 5, 10, 10);
-    ctx.fillStyle = isPhase2 ? '#ff8b52' : '#9eb0c2';
-    ctx.fillRect(sx - 3, sy - 3, 6, 6);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(sx - 1, sy - 1, 2, 2);
-  }
+  // Crisp Hi-DPI Vault plaque & Top Banner
+  drawCrispLabelBox(ctx, 240, vy + vh + 11, unlocked ? 'VAULT UNLOCKED!' : 'RELIC VAULT', {
+    fontSize: 15,
+    textColor: unlocked ? '#7dff8e' : '#ffe875',
+    borderColor: unlocked ? '#7dff8e' : '#f8cc28',
+    padX: 10,
+    padY: 4,
+  });
+
+  drawCrispLabelBox(
+    ctx,
+    RPG_W / 2,
+    14,
+    unlocked ? 'OGHAM CODE CRACKED! CLAIM THE 12TH RELIC' : 'ROCK OF CASHEL · OGHAM CODE-BREAKER',
+    {
+      fontSize: 15,
+      minLogicalWidth: 235,
+      textColor: unlocked ? '#7dff8e' : '#90e0ef',
+      borderColor: unlocked ? '#7dff8e' : '#90e0ef',
+      padX: 12,
+      padY: 5,
+    }
+  );
 }
 
 /* ========================================================================= */

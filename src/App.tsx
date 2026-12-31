@@ -34,6 +34,7 @@ import { RpgLocationId, TOTAL_RPG_RELICS } from './components/rpg/rpgData';
 import { RelicPixelIcon } from './components/rpg/RelicArtwork';
 import { CurrachMapSprite, VoyagerBadgeIcon } from './components/ScotlandPixelArt';
 import { TeacherOfflineModal } from './components/TeacherOfflineModal';
+import { GrandCongratsModal } from './components/GrandCongratsModal';
 import { playHop, playTap, playUnlock } from './utils/audio';
 
 const STORAGE_KEY = 'ancient_eire_p4_progress_v1';
@@ -87,8 +88,10 @@ export default function App() {
   const [showScotland, setShowScotland] = useState(false);
   const [showTeacher, setShowTeacher] = useState(false);
   const [showTestFinaleMenu, setShowTestFinaleMenu] = useState(false);
+  const [showGrandCongrats, setShowGrandCongrats] = useState(false);
   const relicTapCountRef = useRef(0);
   const relicTapTimerRef = useRef<number | null>(null);
+  const prevRelicCountRef = useRef<number>(progress.earnedRelics.length);
 
   // Pixel-art Celtic explorer sprite position & hop animation on the Ancient Éire overworld
   const [travelerPos, setTravelerPos] = useState<MapPoint>(() => {
@@ -112,6 +115,18 @@ export default function App() {
       // Ignore storage quota errors in locked-down browsers
     }
   }, [progress]);
+
+  // Automatically trigger the Grand 12/12 Congratulations Screen the moment the 12th Relic is earned
+  useEffect(() => {
+    const prev = prevRelicCountRef.current;
+    const cur = progress.earnedRelics.length;
+    prevRelicCountRef.current = cur;
+    if (prev < TOTAL_RPG_RELICS && cur >= TOTAL_RPG_RELICS) {
+      setActiveRpgLocation(null);
+      setActiveLookoutId(null);
+      setShowGrandCongrats(true);
+    }
+  }, [progress.earnedRelics.length]);
 
   // Clean up timers on unmount
   useEffect(() => {
@@ -229,6 +244,7 @@ export default function App() {
     setActiveRpgLocation(null);
     setShowCelticDash(false);
     setShowScotland(false);
+    setShowGrandCongrats(false);
     setShowResetConfirm(false);
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -873,6 +889,17 @@ export default function App() {
         />
       )}
 
+      {showGrandCongrats && (
+        <GrandCongratsModal
+          muted={progress.soundMuted}
+          onSetSailScotland={() => {
+            setShowGrandCongrats(false);
+            setShowScotland(true);
+          }}
+          onReturnToMap={() => setShowGrandCongrats(false)}
+        />
+      )}
+
       {/* Secret Teacher Test Finale Menu (opened by tapping "X / 12 Relics" 5 times quickly) */}
       {showTestFinaleMenu && (
         <div
@@ -904,6 +931,17 @@ export default function App() {
             </p>
 
             <div className="mt-4 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(progress.soundMuted);
+                  setShowTestFinaleMenu(false);
+                  setShowGrandCongrats(true);
+                }}
+                className="min-h-[44px] w-full px-4 bg-[#8a5d0c] hover:bg-[#a87210] border-2 border-[#f8cc28] text-[#fcfcfc] text-xs font-bold uppercase tracking-[0.06em] cursor-pointer"
+              >
+                ★ 12/12 CONGRATULATIONS SCREEN
+              </button>
               <button
                 type="button"
                 onClick={() => {

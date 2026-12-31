@@ -45,6 +45,9 @@ import {
 } from './rpg/rpgEngineExt';
 import { RelicPixelIcon } from './rpg/RelicArtwork';
 import { getRpgBackingScale } from './rpg/crispCanvasText';
+import { NavanMemoryModal } from './rpg/NavanMemoryModal';
+import { CashelOghamModal, OghamGlyphSvg } from './rpg/CashelOghamModal';
+import { OGHAM_CIPHER_GLYPHS } from './rpg/cashelOghamData';
 import {
   playRetroBeacon,
   playRetroBonk,
@@ -184,19 +187,20 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
     ];
   } else if (locationId === 'navan') {
     basePlayer.x = 232;
-    basePlayer.y = 222;
-    // 4 sturdy wooden support pillars arranged around the wooden ringfort boss arena
+    basePlayer.y = 216;
+    // 4 carved oak timber pillars framing the peaceful Emain Macha sanctuary + central Memory Altar
     standingStones = [
-      { x: 122, y: 82, w: 28, h: 28 },
-      { x: 330, y: 82, w: 28, h: 28 },
-      { x: 122, y: 174, w: 28, h: 28 },
-      { x: 330, y: 174, w: 28, h: 28 },
+      { x: 106, y: 70, w: 28, h: 28 },
+      { x: 346, y: 70, w: 28, h: 28 },
+      { x: 106, y: 174, w: 28, h: 28 },
+      { x: 346, y: 174, w: 28, h: 28 },
     ];
     walls = [
       { x: 0, y: 0, w: 480, h: 40 }, // Northern palisade wall
       { x: 0, y: 40, w: 48, h: 230 }, // Western palisade wall
       { x: 432, y: 40, w: 48, h: 230 }, // Eastern palisade wall
       { x: 48, y: 246, w: 384, h: 24 }, // Southern palisade wall
+      { x: 216, y: 112, w: 48, h: 32 }, // Central Memory Altar
       ...standingStones,
     ];
   } else if (locationId === 'dun') {
@@ -286,13 +290,14 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
     shockwaves: [],
     taraGauntlet,
     navanActive: false,
+    navanSolved: false,
     standingStones,
     hound: {
       x: 240,
       y: 88,
       hp: 6,
       maxHp: 6,
-      state: 'idle',
+      state: 'defeated',
       stateTimer: 1.1,
       chargeDx: 0,
       chargeDy: 1,
@@ -322,6 +327,7 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
     croaghQuizDone: false,
     croaghGateProgress: 0,
     cashelActive: false,
+    cashelVaultUnlocked: false,
     cashelBoss,
     champion: ext.champion,
     spears: ext.spears,
@@ -384,6 +390,8 @@ export function RpgLocationModal({
   const [hearts, setHearts] = useState(3);
   const [activeDialogue, setActiveDialogue] = useState<{ dialogue: RpgDialogue; page: number } | null>(null);
   const [croaghQuizIdx, setCroaghQuizIdx] = useState<number | null>(null);
+  const [navanMemoryOpen, setNavanMemoryOpen] = useState(false);
+  const [cashelVaultOpen, setCashelVaultOpen] = useState(false);
   const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const [relicCardOpen, setRelicCardOpen] = useState(false);
@@ -404,6 +412,8 @@ export function RpgLocationModal({
   const mutedRef = useRef(muted);
   const dialogueOpenRef = useRef(false);
   const quizOpenRef = useRef(false);
+  const navanMemoryOpenRef = useRef(false);
+  const cashelVaultOpenRef = useRef(false);
   const relicOpenRef = useRef(false);
   const windSfxCooldownRef = useRef(0);
   const boulderIdRef = useRef(1);
@@ -428,6 +438,14 @@ export function RpgLocationModal({
   useEffect(() => {
     quizOpenRef.current = croaghQuizIdx !== null;
   }, [croaghQuizIdx]);
+
+  useEffect(() => {
+    navanMemoryOpenRef.current = navanMemoryOpen;
+  }, [navanMemoryOpen]);
+
+  useEffect(() => {
+    cashelVaultOpenRef.current = cashelVaultOpen;
+  }, [cashelVaultOpen]);
 
   useEffect(() => {
     relicOpenRef.current = relicCardOpen;
@@ -492,6 +510,8 @@ export function RpgLocationModal({
     setHearts(3);
     setActiveDialogue(null);
     setCroaghQuizIdx(null);
+    setNavanMemoryOpen(false);
+    setCashelVaultOpen(false);
     setQuizFeedback(null);
     setNoticeText(null);
     setRelicCardOpen(false);
@@ -513,6 +533,8 @@ export function RpgLocationModal({
 
       if (heartsRef.current <= 0) {
         setCroaghQuizIdx(null);
+        setNavanMemoryOpen(false);
+        setCashelVaultOpen(false);
         setResetBanner(true);
         if (resetRoomTimerRef.current !== null) {
           window.clearTimeout(resetRoomTimerRef.current);
@@ -563,8 +585,15 @@ export function RpgLocationModal({
   );
 
   const handleActionPress = useCallback(() => {
-    // 1. If a Relic Card or Summit Quiz is open, pressing A doesn't interfere with buttons
-    if (relicOpenRef.current || quizOpenRef.current) return;
+    // 1. If a Relic Card, Summit Quiz, Memory Game, or Ogham Code-Breaker is open, pressing A doesn't interfere
+    if (
+      relicOpenRef.current ||
+      quizOpenRef.current ||
+      navanMemoryOpenRef.current ||
+      cashelVaultOpenRef.current
+    ) {
+      return;
+    }
 
     // 2. If NES dialogue is open, pressing A advances page or closes dialogue
     if (dialogueOpenRef.current) {
@@ -643,7 +672,16 @@ export function RpgLocationModal({
       }
     }
 
-    // 4b. Pre-swing puzzle actions for Locations 1-3 & 8-10 (hearth, Ogham stones, Lia Fáil, Bealtaine Braziers, Altar)
+    // 4a-bis. Location 6 (Navan Fort): Open the 12-Card Celtic Matching Game at the central Memory Altar!
+    if (s.locationId === 'navan' && !s.navanSolved) {
+      if (Math.hypot(pcx - 240, pcy - 128) <= 44) {
+        playRetroStart(mutedRef.current);
+        setNavanMemoryOpen(true);
+        return;
+      }
+    }
+
+    // 4b. Pre-swing puzzle actions for Locations 1-3 & 8-12 (hearth, Ogham stones, Lia Fáil, Bealtaine Braziers, Altar, Cashel Vault)
     const extHooks = {
       muted: mutedRef.current,
       spawnSmoke,
@@ -652,6 +690,9 @@ export function RpgLocationModal({
       openCroaghQuiz: () => {
         setQuizFeedback(null);
         setCroaghQuizIdx(0);
+      },
+      openCashelVault: () => {
+        setCashelVaultOpen(true);
       },
     };
     if (handleExtendedPreSwingAction(s, pcx, pcy, extHooks)) {
@@ -712,46 +753,6 @@ export function RpgLocationModal({
       }
     }
 
-    // Location 6: Strike STUNNED Spectral Hound of Culann with staff (strictly 1 damage per stun window!)
-    if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
-      if (!s.navanActive) {
-        s.navanActive = true;
-        s.hound.state = 'prowl';
-        s.hound.stateTimer = 1.4;
-        playRetroStart(mutedRef.current);
-      }
-      const dist = Math.hypot(pcx - s.hound.x, pcy - s.hound.y);
-      if (dist <= 56) {
-        if (s.hound.state === 'stunned' && !s.hound.hitThisStun) {
-          s.hound.hp -= 1;
-          s.hound.hitThisStun = true;
-          s.hound.flashTimer = 0.55;
-          s.screenShake = 0.24;
-          playRetroBossHit(mutedRef.current);
-          spawnSmoke(s.hound.x, s.hound.y - 4, '#fff5b8', 16, 86);
-          if (s.hound.hp <= 0) {
-            s.hound.state = 'defeated';
-            playRetroStageClear(mutedRef.current);
-            spawnSmoke(s.hound.x, s.hound.y, '#7ae8ff', 22, 92);
-            spawnSmoke(s.hound.x, s.hound.y, '#c070ff', 22, 86);
-            spawnSmoke(s.hound.x, s.hound.y, '#ffffff', 16, 78);
-            s.relicDrop = { x: 240, y: 142, spawned: true, collected: false };
-            showNotice('SPECTRAL HOUND VANQUISHED! CLAIM THE RED BRANCH SHIELD!');
-          } else {
-            s.hound.stateTimer = Math.min(s.hound.stateTimer, 0.35);
-            if (s.hound.hp === 3) {
-              showNotice('PHASE 2! FASTER HOUND & DOUBLE DASH CHARGE!');
-            }
-          }
-          return;
-        } else if (s.hound.state !== 'stunned') {
-          playRetroBump(mutedRef.current);
-          spawnSmoke(s.hound.x, s.hound.y, '#7ae8ff', 8, 56);
-          showNotice('INVULNERABLE! BAIT IT TO CRASH INTO A WOODEN PILLAR!');
-          return;
-        }
-      }
-    }
 
     // Location 7: Bonk patrolling coastal boars to stun them for 3.5s!
     if (s.locationId === 'dun') {
@@ -829,9 +830,6 @@ export function RpgLocationModal({
       if (s.locationId === 'causeway' && !s.ben.defeated) {
         solidObstacles.push({ x: s.ben.x - 16, y: s.ben.y - 14, w: 32, h: 28 });
       }
-      if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
-        solidObstacles.push({ x: s.hound.x - 15, y: s.hound.y - 11, w: 30, h: 22 });
-      }
       if (s.locationId === 'dun' && !s.dunFort.gateOpen) {
         solidObstacles.push({ x: 222, y: 76, w: 36, h: 12 }); // Locked Stone Gate at inner fort apex
       }
@@ -840,12 +838,6 @@ export function RpgLocationModal({
       }
       if (s.locationId === 'croagh' && !s.croaghQuizDone) {
         solidObstacles.push({ x: 222, y: 64, w: 36, h: 10 }); // Sealed Summit Gate
-      }
-      if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
-        solidObstacles.push({ x: s.cashelBoss.x - 14, y: s.cashelBoss.y - 14, w: 28, h: 28 });
-        if (s.cashelActive) {
-          solidObstacles.push({ x: 196, y: 196, w: 88, h: 10 }); // Seals cathedral courtyard during boss fight
-        }
       }
 
       let pushedBlockDir: FacingDir | null = null;
@@ -904,6 +896,9 @@ export function RpgLocationModal({
                 setQuizFeedback(null);
                 setCroaghQuizIdx(0);
               },
+              openCashelVault: () => {
+                setCashelVaultOpen(true);
+              },
             });
           }
         } else {
@@ -926,7 +921,12 @@ export function RpgLocationModal({
       if (windSfxCooldownRef.current > 0) windSfxCooldownRef.current = Math.max(0, windSfxCooldownRef.current - dt);
 
       const paused =
-        dialogueOpenRef.current || quizOpenRef.current || relicOpenRef.current || heartsRef.current <= 0;
+        dialogueOpenRef.current ||
+        quizOpenRef.current ||
+        navanMemoryOpenRef.current ||
+        cashelVaultOpenRef.current ||
+        relicOpenRef.current ||
+        heartsRef.current <= 0;
 
       if (!paused) {
         // 1. Top-down 4-way movement (D-pad + Keyboard)
@@ -1133,151 +1133,8 @@ export function RpgLocationModal({
           }
         }
 
-        // 3. Location 6 — Navan Fort / Emain Macha: 6-HP Pillar-Bait Spectral Hound Boss Arena
-        if (s.locationId === 'navan') {
-          const h = s.hound;
-          if (h.flashTimer > 0) h.flashTimer = Math.max(0, h.flashTimer - dt);
+        // 3. Location 6 — Navan Fort / Emain Macha: Peaceful Celtic Memory Sanctuary (no boss AI)
 
-          const isPhase2 = h.hp <= 3;
-
-          const startTelegraph = (duration: number) => {
-            h.state = 'telegraph';
-            h.stateTimer = duration;
-            const cdx = pcx - h.x;
-            const cdy = pcy - h.y;
-            const clen = Math.max(1, Math.hypot(cdx, cdy));
-            h.chargeDx = cdx / clen;
-            h.chargeDy = cdy / clen;
-            h.facing = h.chargeDx >= 0 ? 1 : -1;
-            h.telegraphTargetX = Math.max(58, Math.min(422, h.x + h.chargeDx * 260));
-            h.telegraphTargetY = Math.max(48, Math.min(238, h.y + h.chargeDy * 260));
-            playRetroBump(mutedRef.current);
-          };
-
-          if (!s.navanActive && h.state !== 'defeated' && p.y < 198) {
-            s.navanActive = true;
-            h.state = 'prowl';
-            h.stateTimer = 1.45;
-            playRetroStart(mutedRef.current);
-          }
-
-          if (s.navanActive && h.state !== 'defeated') {
-            h.stateTimer -= dt;
-            if (h.state === 'prowl') {
-              const dx = pcx - h.x;
-              const dy = pcy - h.y;
-              const dist = Math.max(1, Math.hypot(dx, dy));
-              h.facing = dx >= 0 ? 1 : -1;
-
-              // Prowl briskly around the wooden ringfort while avoiding the 4 support pillars
-              let mx = dx / dist;
-              let my = dy / dist;
-              if (dist < 84) {
-                mx = -dy / dist;
-                my = dx / dist;
-              }
-              const prowlSpeed = isPhase2 ? 72 : 52;
-              const nextHx = Math.max(66, Math.min(414, h.x + mx * prowlSpeed * dt));
-              const nextHy = Math.max(56, Math.min(228, h.y + my * prowlSpeed * dt));
-
-              const hitPilX = s.standingStones.some((st) =>
-                overlaps(nextHx - 15, h.y - 11, 30, 22, st.x, st.y, st.w, st.h)
-              );
-              if (!hitPilX) h.x = nextHx;
-
-              const hitPilY = s.standingStones.some((st) =>
-                overlaps(h.x - 15, nextHy - 11, 30, 22, st.x, st.y, st.w, st.h)
-              );
-              if (!hitPilY) h.y = nextHy;
-
-              if (Math.hypot(pcx - h.x, pcy - h.y) <= 23) {
-                damagePlayer();
-              }
-
-              if (h.stateTimer <= 0) {
-                h.chargesRemaining = isPhase2 ? 1 : 0; // Phase 2 chains a 2nd dash if 1st misses a pillar!
-                startTelegraph(0.8); // 0.8s red flash telegraph!
-              }
-            } else if (h.state === 'telegraph') {
-              // Subtle aim-lock during first 0.16s, then locked solid for final 0.64s so dodging feels crisp
-              if (h.stateTimer > 0.64) {
-                const cdx = pcx - h.x;
-                const cdy = pcy - h.y;
-                const clen = Math.max(1, Math.hypot(cdx, cdy));
-                h.chargeDx = cdx / clen;
-                h.chargeDy = cdy / clen;
-                h.facing = h.chargeDx >= 0 ? 1 : -1;
-                h.telegraphTargetX = Math.max(58, Math.min(422, h.x + h.chargeDx * 260));
-                h.telegraphTargetY = Math.max(48, Math.min(238, h.y + h.chargeDy * 260));
-              }
-              if (Math.hypot(pcx - h.x, pcy - h.y) <= 23) {
-                damagePlayer();
-              }
-              if (h.stateTimer <= 0) {
-                h.state = 'charge';
-                h.stateTimer = 1.35;
-              }
-            } else if (h.state === 'charge') {
-              const chargeSpeed = isPhase2 ? 315 : 260;
-              h.x += h.chargeDx * chargeSpeed * dt;
-              h.y += h.chargeDy * chargeSpeed * dt;
-
-              // Spectral afterimage trail particles
-              if (Math.random() < 0.45) {
-                spawnSmoke(h.x - h.chargeDx * 10, h.y - h.chargeDy * 10, isPhase2 ? '#c070ff' : '#7ae8ff', 1, 24);
-              }
-
-              // Direct dash hit on player
-              if (Math.hypot(pcx - h.x, pcy - h.y) <= 23) {
-                damagePlayer();
-              }
-
-              // Check head-first crash into any of the 4 wooden support pillars -> STUNNED 2.5s!
-              let hitPillar = false;
-              for (const st of s.standingStones) {
-                if (overlaps(h.x - 14, h.y - 10, 28, 20, st.x, st.y, st.w, st.h)) {
-                  hitPillar = true;
-                  break;
-                }
-              }
-
-              if (hitPillar) {
-                h.x -= h.chargeDx * 10;
-                h.y -= h.chargeDy * 10;
-                h.state = 'stunned';
-                h.stateTimer = 2.5;
-                h.hitThisStun = false;
-                h.chargesRemaining = 0;
-                s.screenShake = 0.24;
-                playRetroBonk(mutedRef.current);
-                spawnSmoke(h.x, h.y - 6, '#ffe047', 12, 68);
-                spawnSmoke(h.x, h.y, '#c48f56', 8, 54);
-              } else {
-                const hitOuterWall = h.x < 64 || h.x > 416 || h.y < 54 || h.y > 230;
-                if (hitOuterWall || h.stateTimer <= 0) {
-                  h.x = Math.max(66, Math.min(414, h.x));
-                  h.y = Math.max(56, Math.min(228, h.y));
-                  playRetroBump(mutedRef.current);
-                  spawnSmoke(h.x, h.y, '#9aa7b5', 6, 44);
-                  // Phase 2 Double-Charge: immediately chain a second dash if the first missed a pillar!
-                  if (isPhase2 && h.chargesRemaining > 0) {
-                    h.chargesRemaining -= 1;
-                    startTelegraph(0.65);
-                  } else {
-                    h.state = 'prowl';
-                    h.stateTimer = isPhase2 ? 1.35 : 1.75;
-                  }
-                }
-              }
-            } else if (h.state === 'stunned') {
-              if (h.stateTimer <= 0) {
-                h.state = 'prowl';
-                h.stateTimer = isPhase2 ? 1.35 : 1.75;
-                h.hitThisStun = false;
-              }
-            }
-          }
-        }
 
         // 4. Location 7 — Dún Aonghasa: 5s/1.5s/3s Atlantic Gale Cycle, Wall Shelter, Cliff Drop & Coastal Boars
         if (s.locationId === 'dun') {
@@ -1378,6 +1235,9 @@ export function RpgLocationModal({
                 setQuizFeedback(null);
                 setCroaghQuizIdx(0);
               },
+              openCashelVault: () => {
+                setCashelVaultOpen(true);
+              },
             },
             extraTimersRef.current
           );
@@ -1396,7 +1256,7 @@ export function RpgLocationModal({
 
         // 6. Compute contextual "A" prompt
         let prompt: { x: number; y: number; text: string } | null = null;
-        let nextBtnLabel = s.locationId === 'causeway' || s.locationId === 'navan' ? 'SWING' : 'ACTION';
+        let nextBtnLabel = s.locationId === 'causeway' ? 'SWING' : 'ACTION';
 
         for (const item of LOCATION_INTERACTABLES[s.locationId]) {
           if (Math.hypot(pcx - (item.x + item.w / 2), pcy - (item.y + item.h / 2)) <= 36) {
@@ -1427,14 +1287,10 @@ export function RpgLocationModal({
           }
         }
 
-        if (!prompt && s.locationId === 'navan' && s.hound.state !== 'defeated') {
-          if (
-            s.hound.state === 'stunned' &&
-            !s.hound.hitThisStun &&
-            Math.hypot(pcx - s.hound.x, pcy - s.hound.y) <= 60
-          ) {
-            prompt = { x: s.hound.x, y: s.hound.y - 22, text: 'A: STRIKE!' };
-            nextBtnLabel = 'STRIKE!';
+        if (!prompt && s.locationId === 'navan' && !s.navanSolved) {
+          if (Math.hypot(pcx - 240, pcy - 128) <= 44) {
+            prompt = { x: 240, y: 108, text: 'A: MEMORY ALTAR' };
+            nextBtnLabel = 'PLAY';
           }
         }
 
@@ -1642,23 +1498,28 @@ export function RpgLocationModal({
             />
 
             {/* Razor-sharp, unblurred floating DOM action prompt aligned directly above NPC / tablet / target */}
-            {floatingPrompt && !activeDialogue && !relicCardOpen && croaghQuizIdx === null && (
-              <div
-                className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full px-2.5 py-1 bg-[#070a10]/95 border-2 border-[#f8cc28] text-[#ffffff] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] whitespace-nowrap"
-                style={{
-                  left: `${Math.max(12, Math.min(88, (floatingPrompt.x / RPG_W) * 100))}%`,
-                  top: `${Math.max(9, ((floatingPrompt.y - 6) / RPG_H) * 100)}%`,
-                  boxShadow: '2px 2px 0 #000000',
-                  textShadow: '1px 1px 0 #000000',
-                }}
-              >
-                {floatingPrompt.text}
-              </div>
-            )}
+            {floatingPrompt &&
+              !activeDialogue &&
+              !relicCardOpen &&
+              croaghQuizIdx === null &&
+              !navanMemoryOpen &&
+              !cashelVaultOpen && (
+                <div
+                  className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full px-2.5 py-1 bg-[#070a10]/95 border-2 border-[#f8cc28] text-[#ffffff] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] whitespace-nowrap"
+                  style={{
+                    left: `${Math.max(12, Math.min(88, (floatingPrompt.x / RPG_W) * 100))}%`,
+                    top: `${Math.max(9, ((floatingPrompt.y - 6) / RPG_H) * 100)}%`,
+                    boxShadow: '2px 2px 0 #000000',
+                    textShadow: '1px 1px 0 #000000',
+                  }}
+                >
+                  {floatingPrompt.text}
+                </div>
+              )}
           </div>
 
           {/* Surface Pro Touch-First D-Pad (Bottom-Left) */}
-          {!relicCardOpen && croaghQuizIdx === null && (
+          {!relicCardOpen && croaghQuizIdx === null && !navanMemoryOpen && !cashelVaultOpen && (
             <div
               className="absolute left-3 bottom-3 sm:left-4 sm:bottom-4 z-20 grid grid-cols-3 grid-rows-3 gap-1 w-[138px] h-[138px] sm:w-[154px] sm:h-[154px]"
               style={{ touchAction: 'none' }}
@@ -1718,7 +1579,7 @@ export function RpgLocationModal({
           )}
 
           {/* Surface Pro Chunky "A" Action / Staff-Hurley Swing Button (Bottom-Right) */}
-          {!relicCardOpen && croaghQuizIdx === null && (
+          {!relicCardOpen && croaghQuizIdx === null && !navanMemoryOpen && !cashelVaultOpen && (
             <div
               className="absolute right-3 bottom-3 sm:right-5 sm:bottom-5 z-20"
               style={{ touchAction: 'none' }}
@@ -1753,13 +1614,18 @@ export function RpgLocationModal({
           )}
 
           {/* Short non-blocking combat / puzzle clue toast */}
-          {noticeText && !activeDialogue && croaghQuizIdx === null && !relicCardOpen && (
-            <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[90%] bg-[#000000]/92 border-2 border-[#f8cc28] px-3 py-1.5 text-center">
-              <p className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.04em] text-[#ffe87c]">
-                {noticeText}
-              </p>
-            </div>
-          )}
+          {noticeText &&
+            !activeDialogue &&
+            croaghQuizIdx === null &&
+            !navanMemoryOpen &&
+            !cashelVaultOpen &&
+            !relicCardOpen && (
+              <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[90%] bg-[#000000]/92 border-2 border-[#f8cc28] px-3 py-1.5 text-center">
+                <p className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.04em] text-[#ffe87c]">
+                  {noticeText}
+                </p>
+              </div>
+            )}
 
           {/* Room Reset Flash Notice if all 3 hearts are lost */}
           {resetBanner && (
@@ -1829,6 +1695,48 @@ export function RpgLocationModal({
             </div>
           )}
 
+          {/* Location 6: Navan Fort 12-Card Celtic Matching Game */}
+          {navanMemoryOpen && (
+            <NavanMemoryModal
+              muted={muted}
+              onClose={() => setNavanMemoryOpen(false)}
+              onSolved={() => {
+                setNavanMemoryOpen(false);
+                const s = stateRef.current;
+                s.navanSolved = true;
+                s.relicDrop = { x: 240, y: 128, spawned: true, collected: true };
+                spawnSmoke(240, 128, '#f8cc28', 22, 88);
+                spawnSmoke(240, 128, '#7dff8e', 16, 72);
+                const meta = getRpgLocation('navan');
+                onEarnRelic(meta.relicId, meta.relicName);
+                setRelicCardOpen(true);
+              }}
+            />
+          )}
+
+          {/* Location 12: Rock of Cashel 4-Letter Ogham Code-Breaker Vault */}
+          {cashelVaultOpen && (
+            <CashelOghamModal
+              muted={muted}
+              onClose={() => setCashelVaultOpen(false)}
+              onWrongCode={() => {
+                damagePlayer(true);
+              }}
+              onSolved={() => {
+                setCashelVaultOpen(false);
+                const s = stateRef.current;
+                s.cashelVaultUnlocked = true;
+                s.relicDrop = { x: 240, y: 126, spawned: true, collected: true };
+                s.screenShake = 0.24;
+                spawnSmoke(240, 126, '#f8cc28', 26, 94);
+                spawnSmoke(240, 126, '#fff5b8', 18, 80);
+                const meta = getRpgLocation('cashel');
+                onEarnRelic(meta.relicId, meta.relicName);
+                setRelicCardOpen(true);
+              }}
+            />
+          )}
+
           {/* Classic NES Double-Bordered NPC / Stone Tablet Dialogue Overlay */}
           {activeDialogue && (
             <div className="absolute inset-x-3 sm:inset-x-8 bottom-3 sm:bottom-5 z-30 flex justify-center">
@@ -1848,6 +1756,30 @@ export function RpgLocationModal({
                 <p className="mt-1.5 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
                   {activeDialogue.dialogue.lines[activeDialogue.page]}
                 </p>
+                {activeDialogue.dialogue.oghamKeyLetters && activeDialogue.page === 0 && (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5 bg-[#0c1528] border border-[#4a628a] px-3 py-2">
+                    {activeDialogue.dialogue.oghamKeyLetters.map((letter) => {
+                      const glyph = OGHAM_CIPHER_GLYPHS[letter];
+                      if (!glyph) return null;
+                      return (
+                        <div
+                          key={letter}
+                          className="flex items-center gap-2 px-2 py-1 bg-[#142038] border border-[#7c94bd]"
+                        >
+                          <OghamGlyphSvg glyph={glyph} className="w-8 h-11 shrink-0" />
+                          <div className="text-left">
+                            <p className="text-sm font-bold text-[#ffe875] leading-none">
+                              = {glyph.letter}
+                            </p>
+                            <p className="text-[9px] font-bold uppercase text-[#b8dcff] mt-0.5">
+                              {glyph.clueLabel}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 <div className="mt-2 flex justify-end">
                   <span className="text-[11px] font-bold uppercase text-[#7dff8e]">
                     {activeDialogue.page < activeDialogue.dialogue.lines.length - 1 ? 'PRESS A / TAP ▶' : 'CLOSE ▶'}

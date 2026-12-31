@@ -322,8 +322,9 @@ export interface RpgRenderState {
   // Location 3: Hill of Tara (Split-Clue Provincial Sequence & Sentinel Gauntlet)
   taraGauntlet: TaraGauntlet;
 
-  // Location 6: Navan Fort (Pure 6-HP Pillar-Bait Spectral Hound Boss Arena)
+  // Location 6: Navan Fort (Peaceful Ringfort Sanctuary & 12-Card Memory Altar)
   navanActive: boolean;
+  navanSolved: boolean;
   standingStones: Rect[];
   hound: {
     x: number;
@@ -372,8 +373,9 @@ export interface RpgRenderState {
   croaghQuizDone: boolean;
   croaghGateProgress: number;
 
-  // Location 12: Rock of Cashel (The Cashel Guardian 6-HP Multi-Phase Final Boss)
+  // Location 12: Rock of Cashel (Ogham Code-Breaker Relic Vault)
   cashelActive: boolean;
+  cashelVaultUnlocked: boolean;
   cashelBoss: CashelBossState;
   champion: RoyalChampion;
   spears: ThrownSpear[];
@@ -447,25 +449,8 @@ export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState)
         ? 'BENANDONNER (STUNNED — STRIKE!)'
         : 'BENANDONNER THE GIANT';
     drawCrispBossHpBar(ctx, label, s.ben.hp, s.ben.maxHp);
-  } else if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
-    const label =
-      s.hound.state === 'stunned'
-        ? 'SPECTRAL HOUND (STUNNED — STRIKE!)'
-        : s.hound.hp <= 3
-        ? 'SPECTRAL HOUND · PHASE 2!'
-        : 'SPECTRAL HOUND OF CULANN';
-    drawCrispBossHpBar(ctx, label, s.hound.hp, s.hound.maxHp);
   } else if (s.locationId === 'rathcroghan' && s.rathcroghanActive && !s.guardian.defeated) {
     drawCrispBossHpBar(ctx, 'OTHERWORLD GUARDIAN', s.guardian.hp, s.guardian.maxHp);
-  } else if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
-    const cb = s.cashelBoss;
-    const label =
-      cb.state === 'stunned'
-        ? 'CASHEL GUARDIAN (STUNNED — STRIKE!)'
-        : cb.hp <= 3
-          ? 'CASHEL GUARDIAN · PHASE 2!'
-          : 'THE CASHEL GUARDIAN';
-    drawCrispBossHpBar(ctx, label, cb.hp, cb.maxHp);
   }
 
   // Retro corner minimap (top-right)
@@ -873,211 +858,167 @@ function drawBenandonner(
 }
 
 /* ========================================================================= */
-/* LOCATION 6 — NAVAN FORT / EMAIN MACHA (6-HP Spectral Hound Pillar Arena)  */
+/* LOCATION 6 — NAVAN FORT / EMAIN MACHA (Peaceful Wooden Ringfort Sanctuary)*/
 /* ========================================================================= */
 function drawNavanRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
+  const pulse = 0.5 + 0.5 * Math.sin(s.time * 4.5);
+
   // Outer Ulster woodland surround
   fillTiledFloor(ctx, 'forestGrass', 0, 0, RPG_W, RPG_H);
 
-  // Ancient wooden ringfort packed-earth & ceremonial turf arena floor
+  // Warm packed-earth ceremonial wooden ringfort hall floor
   fillTiledFloor(ctx, 'earthFloor', 48, 40, 384, 206);
-  // Subtle circular royal ringfort ground inlay
+
+  // Ceremonial royal Ulster circular floor mosaic & golden Red Branch emblem
   ctx.save();
-  ctx.strokeStyle = 'rgba(248, 204, 40, 0.22)';
+  ctx.fillStyle = 'rgba(138, 46, 30, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(240, 134, 136, 74, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = s.navanSolved ? 'rgba(125, 255, 142, 0.5)' : 'rgba(248, 204, 40, 0.38)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.ellipse(240, 142, 146, 82, 0, 0, Math.PI * 2);
+  ctx.ellipse(240, 134, 136, 74, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(148, 114, 255, 0.22)';
+  ctx.strokeStyle = 'rgba(248, 204, 40, 0.28)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(240, 142, 30, 0, Math.PI * 2);
+  ctx.ellipse(240, 134, 62, 42, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
-  // Heavy Iron Age timber palisade walls enclosing the boss arena
+  // Warm dirt walkway leading from south entrance to central Memory Altar
+  fillTiledFloor(ctx, 'dirtPath', 226, 152, 28, 86);
+
+  // Heavy Iron Age timber palisade walls enclosing the peaceful ringfort sanctuary
   drawCobbleWall(ctx, 36, 22, 408, 20, 'timber', true);
   drawCobbleWall(ctx, 36, 40, 14, 212, 'timber', false);
   drawCobbleWall(ctx, 430, 40, 14, 212, 'timber', false);
   drawCobbleWall(ctx, 36, 244, 408, 18, 'timber', false);
 
-  // Flickering ringfort wall braziers along top palisade
-  for (const tx of [96, 192, 288, 384]) {
-    drawTorchlightPool(ctx, tx, 44, 34, s.time + tx * 0.03);
-    ctx.fillStyle = '#181410';
-    ctx.fillRect(tx - 4, 32, 8, 9);
-    ctx.fillStyle = '#ff7b29';
-    ctx.fillRect(tx - 2, 31, 4, 6);
-    ctx.fillStyle = '#fff5b8';
-    ctx.fillRect(tx - 1, 32, 2, 3);
+  // Ceremonial Red Branch Shields & Banners hung along the north timber palisade
+  for (const sx of [136, 240, 344]) {
+    ctx.fillStyle = '#18100c';
+    ctx.fillRect(sx - 9, 24, 18, 14);
+    ctx.fillStyle = '#b8291d';
+    ctx.fillRect(sx - 7, 26, 14, 10);
+    ctx.fillStyle = '#f8cc28';
+    ctx.fillRect(sx - 3, 29, 6, 4);
   }
 
-  // 4 Sturdy Wooden Support Pillars (bait targets for crashing the Spectral Hound!)
+  // Warm flickering sanctuary torches along north & side walls
+  for (const [tx, ty] of [
+    [88, 44],
+    [192, 44],
+    [288, 44],
+    [392, 44],
+    [56, 134],
+    [424, 134],
+  ]) {
+    drawTorchlightPool(ctx, tx, ty, 38, s.time + tx * 0.03);
+    const fl = Math.floor(s.time * 10 + tx) % 2;
+    ctx.fillStyle = '#181410';
+    ctx.fillRect(tx - 4, ty - 12, 8, 9);
+    ctx.fillStyle = '#ff7b29';
+    ctx.fillRect(tx - 2, ty - 13 - fl, 4, 6 + fl);
+    ctx.fillStyle = '#fff5b8';
+    ctx.fillRect(tx - 1, ty - 11, 2, 3);
+  }
+
+  // 4 Ceremonial Carved Oak Ringfort Support Pillars framing the sanctuary
   for (const pil of s.standingStones) {
     const x = px(pil.x);
     const y = px(pil.y);
     const w = pil.w;
     const h = pil.h;
-    // Soft grounded shadow
-    ctx.fillStyle = 'rgba(8, 6, 4, 0.45)';
+    ctx.fillStyle = 'rgba(8, 6, 4, 0.42)';
     ctx.fillRect(x + 2, y + h - 2, w - 2, 7);
-    // Chunky NES dark outline + sturdy carved oak trunk
     ctx.fillStyle = '#170f08';
     ctx.fillRect(x - 1, y - 8, w + 2, h + 8);
     ctx.fillStyle = '#6e4522';
     ctx.fillRect(x + 1, y - 6, w - 2, h + 4);
-    // Vertical oak bark highlights
     ctx.fillStyle = '#915c2f';
     ctx.fillRect(x + 4, y - 4, 5, h);
     ctx.fillRect(x + 15, y - 4, 4, h);
     ctx.fillStyle = '#472a12';
     ctx.fillRect(x + 11, y - 4, 2, h);
     ctx.fillRect(x + 21, y - 4, 3, h);
-    // Top timber cross-section cap with growth rings
     ctx.fillStyle = '#c48f56';
     ctx.fillRect(x + 2, y - 6, w - 4, 8);
     ctx.fillStyle = '#87572a';
     ctx.fillRect(x + 6, y - 4, w - 12, 4);
     ctx.fillStyle = '#e0b47c';
     ctx.fillRect(x + 10, y - 3, w - 20, 2);
-    // Forged iron reinforcement band with rivets
-    ctx.fillStyle = '#2d3640';
-    ctx.fillRect(x + 1, y + 10, w - 2, 5);
-    ctx.fillStyle = '#9aa8b8';
+    // Decorative bronze band
+    ctx.fillStyle = '#b57c24';
+    ctx.fillRect(x + 1, y + 10, w - 2, 4);
+    ctx.fillStyle = '#f8cc28';
     ctx.fillRect(x + 4, y + 11, 2, 2);
     ctx.fillRect(x + w - 6, y + 11, 2, 2);
   }
 
-  // Telegraphed bright red Dash Charge path (0.8s warning before Hound charges!)
-  if (s.hound.state === 'telegraph') {
-    const blink = Math.floor(s.time * 18) % 2 === 0;
-    ctx.save();
-    ctx.strokeStyle = blink ? 'rgba(255, 52, 42, 0.88)' : 'rgba(255, 52, 42, 0.42)';
-    ctx.lineWidth = 20;
-    ctx.beginPath();
-    ctx.moveTo(s.hound.x, s.hound.y);
-    ctx.lineTo(s.hound.telegraphTargetX, s.hound.telegraphTargetY);
-    ctx.stroke();
-    ctx.strokeStyle = blink ? '#fff5b8' : '#ff8c7a';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([7, 5]);
-    ctx.beginPath();
-    ctx.moveTo(s.hound.x, s.hound.y);
-    ctx.lineTo(s.hound.telegraphTargetX, s.hound.telegraphTargetY);
-    ctx.stroke();
-    ctx.restore();
-  }
+  // Central Glowing Celtic MEMORY ALTAR (x = 240, y = 128)
+  const ax = 240;
+  const ay = 128;
+  drawOvalShadow(ctx, ax, ay + 18, 28, 7);
 
-  // Draw the Spectral Hound of Culann (disappears once dissolved at 0 HP)
-  if (s.hound.state !== 'defeated') {
-    drawCulannsHound(ctx, s.hound, s.time);
-  }
-}
+  // Radiant golden/emerald aura around the Memory Altar
+  ctx.fillStyle = s.navanSolved
+    ? `rgba(125, 255, 142, ${(0.22 + pulse * 0.14).toFixed(2)})`
+    : `rgba(248, 204, 40, ${(0.2 + pulse * 0.16).toFixed(2)})`;
+  ctx.fillRect(ax - 30, ay - 22, 60, 44);
 
-function drawCulannsHound(
-  ctx: CanvasRenderingContext2D,
-  hound: RpgRenderState['hound'],
-  time: number
-) {
-  const x = px(hound.x);
-  const y = px(hound.y);
-  const hitFlash = hound.flashTimer > 0 && Math.floor(hound.flashTimer * 20) % 2 === 0;
-  const redTelegraph = hound.state === 'telegraph' && Math.floor(time * 18) % 2 === 0;
-  const yellowStun = hound.state === 'stunned' && Math.floor(time * 14) % 2 === 0;
-  const stunned = hound.state === 'stunned';
-  const phase2 = hound.hp <= 3;
-  const stride = hound.state === 'charge' ? Math.floor(time * 22) % 2 : Math.floor(time * 7) % 2;
+  // Stepped carved oak-and-stone Memory Altar plinth
+  ctx.fillStyle = '#141210';
+  ctx.fillRect(ax - 24, ay - 16, 48, 32);
+  ctx.fillStyle = '#6f7780';
+  ctx.fillRect(ax - 22, ay - 14, 44, 28);
+  ctx.fillStyle = '#9aa5b0';
+  ctx.fillRect(ax - 20, ay - 12, 40, 8);
+  // Recessed Celtic velvet card table inlay
+  ctx.fillStyle = '#1b2b4a';
+  ctx.fillRect(ax - 17, ay - 8, 34, 18);
+  ctx.strokeStyle = s.navanSolved ? '#7dff8e' : '#f8cc28';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(ax - 16.5, ay - 7.5, 33, 17);
 
-  const tint = hitFlash
-    ? '#ffffff'
-    : redTelegraph
-    ? '#ff3b30'
-    : yellowStun
-    ? '#ffe047'
-    : null;
-
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(hound.facing, 1);
-
-  // Eerie spectral aura beneath the Hound
-  const auraColor = stunned
-    ? 'rgba(255, 224, 71, 0.32)'
-    : redTelegraph
-    ? 'rgba(255, 59, 48, 0.42)'
-    : phase2
-    ? 'rgba(218, 72, 255, 0.34)'
-    : 'rgba(110, 220, 255, 0.28)';
-  ctx.fillStyle = auraColor;
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 25, 15, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  drawOvalShadow(ctx, 0, 14, 21, 5);
-
-  // Spectral tail wisps
-  const tailWave = Math.round(Math.sin(time * 11) * 3);
-  ctx.fillStyle = tint ?? (phase2 ? '#b45cff' : '#5ed4ff');
-  ctx.fillRect(-24, -7 + tailWave, 8, 4);
-  ctx.fillStyle = tint ?? '#2c234a';
-  ctx.fillRect(-20, -5 + tailWave, 5, 3);
-
-  // Legs
-  ctx.fillStyle = tint ?? '#191430';
-  ctx.fillRect(-15 + stride * 3, 6, 6, 9);
-  ctx.fillRect(-5 - stride * 2, 6, 6, 9);
-  ctx.fillRect(6 + stride * 2, 6, 6, 9);
-
-  // Spectral Hound torso
-  ctx.fillStyle = hitFlash ? '#ffffff' : '#120e24';
-  ctx.fillRect(-18, -11, 34, 19);
-  ctx.fillStyle = tint ?? (phase2 ? '#3c1e54' : '#25264a');
-  ctx.fillRect(-16, -9, 30, 15);
-  // Glowing spectral spine mane
-  ctx.fillStyle = tint ?? (phase2 ? '#e07aff' : '#7ae8ff');
-  ctx.fillRect(-14, -11, 24, 4);
-  ctx.fillRect(-10, -5, 16, 2);
-
-  // Head & pointed hound ears
-  ctx.fillStyle = hitFlash ? '#ffffff' : '#120e24';
-  ctx.fillRect(8, -17, 17, 15);
-  ctx.fillRect(10, -22, 4, 6);
-  ctx.fillRect(16, -22, 4, 6);
-  ctx.fillStyle = tint ?? (phase2 ? '#4d266b' : '#323663');
-  ctx.fillRect(10, -15, 13, 11);
-  // Snout & spectral fangs
-  ctx.fillRect(21, -11, 6, 6);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(23, -5, 2, 2);
-
-  // Eyes: blazing red/cyan while fierce, yellow X-eyes when stunned!
-  if (stunned) {
-    ctx.fillStyle = '#ffe047';
-    ctx.fillRect(15, -13, 4, 4);
-    ctx.fillStyle = '#141008';
-    ctx.fillRect(16, -12, 2, 2);
-  } else {
-    ctx.fillStyle = redTelegraph || phase2 ? '#ff3b30' : '#7ae8ff';
-    ctx.fillRect(15, -13, 4, 3);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(16, -12, 2, 1);
-  }
-
-  ctx.restore();
-
-  // Circling bright yellow dizzy stars overhead when stunned by crashing into a pillar!
-  if (stunned) {
-    for (let i = 0; i < 3; i++) {
-      const ang = time * 6.8 + (i * Math.PI * 2) / 3;
-      const sx = px(x + Math.cos(ang) * 16);
-      const sy = px(y - 26 + Math.sin(ang) * 5);
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(sx - 3, sy - 3, 7, 7);
-      ctx.fillStyle = i % 2 === 0 ? '#ffe047' : '#ffffff';
-      ctx.fillRect(sx - 2, sy - 2, 5, 5);
+  // Tiny pixel Celtic memory cards laid out on the altar surface!
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 3; col++) {
+      const cx = ax - 13 + col * 10;
+      const cy = ay - 5 + row * 7;
+      ctx.fillStyle = s.navanSolved ? '#7dff8e' : '#f8cc28';
+      ctx.fillRect(cx, cy, 6, 5);
+      ctx.fillStyle = s.navanSolved ? '#10381e' : '#0d1936';
+      ctx.fillRect(cx + 1, cy + 1, 4, 3);
     }
   }
+
+  // Crisp Hi-DPI Memory Altar plaque & Top Status Banner
+  drawCrispLabelBox(ctx, ax, ay + 25, s.navanSolved ? 'ALTAR COMPLETE' : 'MEMORY ALTAR', {
+    fontSize: 15,
+    textColor: s.navanSolved ? '#7dff8e' : '#ffe875',
+    borderColor: s.navanSolved ? '#7dff8e' : '#f8cc28',
+    padX: 10,
+    padY: 4,
+  });
+
+  drawCrispLabelBox(
+    ctx,
+    RPG_W / 2,
+    14,
+    s.navanSolved ? '6/6 PAIRS MATCHED · CLAIM RELIC' : 'EMAIN MACHA · CELTIC MEMORY SANCTUARY',
+    {
+      fontSize: 15,
+      minLogicalWidth: 230,
+      textColor: s.navanSolved ? '#7dff8e' : '#ffe875',
+      borderColor: s.navanSolved ? '#7dff8e' : '#f8cc28',
+      padX: 12,
+      padY: 5,
+    }
+  );
 }
+
 
 /* ========================================================================= */
 /* LOCATION 7 — DÚN AONGHASA (Atlantic Gale & Cliffside Lever Maze)          */
@@ -1550,25 +1491,12 @@ function drawMinimap(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
       ctx.fillStyle = r.lit ? '#f8cc28' : '#80e5ff';
       ctx.fillRect(mx + px(r.x * sx), my + px(r.y * sy), 3, 3);
     }
+  } else if (s.locationId === 'navan') {
+    ctx.fillStyle = s.navanSolved ? '#7dff8e' : '#f8cc28';
+    ctx.fillRect(mx + px(240 * sx) - 2, my + px(128 * sy) - 2, 4, 4);
   } else if (s.locationId === 'cashel') {
-    if (s.cashelBoss.crystal.active) {
-      ctx.fillStyle = '#5ef2ff';
-      ctx.fillRect(
-        mx + px(s.cashelBoss.crystal.x * sx) - 1,
-        my + px(s.cashelBoss.crystal.y * sy) - 1,
-        3,
-        3
-      );
-    }
-    if (s.cashelBoss.minion.active) {
-      ctx.fillStyle = '#ff9829';
-      ctx.fillRect(
-        mx + px(s.cashelBoss.minion.x * sx) - 1,
-        my + px(s.cashelBoss.minion.y * sy) - 1,
-        3,
-        3
-      );
-    }
+    ctx.fillStyle = s.cashelVaultUnlocked ? '#7dff8e' : '#f8cc28';
+    ctx.fillRect(mx + px(240 * sx) - 2, my + px(126 * sy) - 2, 4, 4);
   } else if (s.collectibles.length > 0) {
     for (const c of s.collectibles) {
       if (c.collected) continue;
@@ -1577,19 +1505,13 @@ function drawMinimap(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     }
   }
 
-  // Boss red dot
+  // Boss red dot (Causeway & Rathcroghan only)
   if (s.locationId === 'causeway' && !s.ben.defeated) {
     ctx.fillStyle = '#ff3b30';
     ctx.fillRect(mx + px(s.ben.x * sx) - 1, my + px(s.ben.y * sy) - 1, 4, 4);
-  } else if (s.locationId === 'navan' && s.hound.state !== 'defeated') {
-    ctx.fillStyle = '#ff3b30';
-    ctx.fillRect(mx + px(s.hound.x * sx) - 1, my + px(s.hound.y * sy) - 1, 4, 4);
   } else if (s.locationId === 'rathcroghan' && !s.guardian.defeated) {
     ctx.fillStyle = '#ff3b30';
     ctx.fillRect(mx + px(s.guardian.x * sx) - 1, my + px(s.guardian.y * sy) - 1, 4, 4);
-  } else if (s.locationId === 'cashel' && s.cashelBoss.state !== 'defeated') {
-    ctx.fillStyle = '#ff3b30';
-    ctx.fillRect(mx + px(s.cashelBoss.x * sx) - 1, my + px(s.cashelBoss.y * sy) - 1, 4, 4);
   }
 
   // Player white dot
