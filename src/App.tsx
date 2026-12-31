@@ -27,6 +27,9 @@ import { CelticDashModal } from './components/CelticDashModal';
 import { ScotlandVoyageModal } from './components/ScotlandVoyageModal';
 import { RpgLocationModal } from './components/RpgLocationModal';
 import { Newgrange3DModal } from './components/Newgrange3DModal';
+import { Roundhouse3DModal } from './components/Roundhouse3DModal';
+import { Rathcroghan3DModal } from './components/Rathcroghan3DModal';
+import { Grianan3DModal } from './components/Grianan3DModal';
 import { RpgLocationId, TOTAL_RPG_RELICS } from './components/rpg/rpgData';
 import { RelicPixelIcon } from './components/rpg/RelicArtwork';
 import { CurrachMapSprite, VoyagerBadgeIcon } from './components/ScotlandPixelArt';
@@ -83,6 +86,9 @@ export default function App() {
   const [showCelticDash, setShowCelticDash] = useState(false);
   const [showScotland, setShowScotland] = useState(false);
   const [showTeacher, setShowTeacher] = useState(false);
+  const [showTestFinaleMenu, setShowTestFinaleMenu] = useState(false);
+  const relicTapCountRef = useRef(0);
+  const relicTapTimerRef = useRef<number | null>(null);
 
   // Pixel-art Celtic explorer sprite position & hop animation on the Ancient Éire overworld
   const [travelerPos, setTravelerPos] = useState<MapPoint>(() => {
@@ -112,8 +118,27 @@ export default function App() {
     return () => {
       if (walkTimerRef.current !== null) window.clearTimeout(walkTimerRef.current);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (relicTapTimerRef.current !== null) window.clearTimeout(relicTapTimerRef.current);
     };
   }, []);
+
+  const handleRelicCounterTap = () => {
+    relicTapCountRef.current += 1;
+    if (relicTapTimerRef.current !== null) {
+      window.clearTimeout(relicTapTimerRef.current);
+    }
+    if (relicTapCountRef.current >= 5) {
+      relicTapCountRef.current = 0;
+      relicTapTimerRef.current = null;
+      playTap(progress.soundMuted);
+      setShowTestFinaleMenu(true);
+      return;
+    }
+    relicTapTimerRef.current = window.setTimeout(() => {
+      relicTapCountRef.current = 0;
+      relicTapTimerRef.current = null;
+    }, 1800);
+  };
 
   const showToast = (msg: string) => {
     setToastText(msg);
@@ -445,7 +470,10 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end lg:justify-start">
-            <div className="flex items-center gap-1.5 text-sm font-bold text-[#5c431b] tabular-nums">
+            <div
+              onClick={handleRelicCounterTap}
+              className="flex items-center gap-1.5 text-sm font-bold text-[#5c431b] tabular-nums select-none"
+            >
               <Shield className="w-4 h-4 text-[#b57c24]" strokeWidth={2.6} />
               <span>
                 {earnedRelics.length} / {TOTAL_RPG_RELICS} Relics
@@ -693,6 +721,22 @@ export default function App() {
         />
       )}
 
+      {activeRpgLocation === 'roundhouse' && (
+        <Roundhouse3DModal
+          muted={progress.soundMuted}
+          onToggleMute={toggleSound}
+          onEarnRelic={handleEarnRelic}
+          onSelectNextLocation={(nextId) => {
+            const nextLoc = getUnifiedLocation(nextId);
+            setActiveRpgLocation(null);
+            setProgress((p) => ({ ...p, selectedLocationId: nextLoc.id }));
+            setTravelerPos(nextLoc.standAt);
+            setActiveLookoutId(nextLoc.id);
+          }}
+          onClose={() => setActiveRpgLocation(null)}
+        />
+      )}
+
       {activeRpgLocation === 'newgrange' && (
         <Newgrange3DModal
           muted={progress.soundMuted}
@@ -709,7 +753,43 @@ export default function App() {
         />
       )}
 
-      {activeRpgLocation && activeRpgLocation !== 'newgrange' && (
+      {activeRpgLocation === 'rathcroghan' && (
+        <Rathcroghan3DModal
+          muted={progress.soundMuted}
+          onToggleMute={toggleSound}
+          onEarnRelic={handleEarnRelic}
+          onSelectNextLocation={(nextId) => {
+            const nextLoc = getUnifiedLocation(nextId);
+            setActiveRpgLocation(null);
+            setProgress((p) => ({ ...p, selectedLocationId: nextLoc.id }));
+            setTravelerPos(nextLoc.standAt);
+            setActiveLookoutId(nextLoc.id);
+          }}
+          onClose={() => setActiveRpgLocation(null)}
+        />
+      )}
+
+      {activeRpgLocation === 'grianan' && (
+        <Grianan3DModal
+          muted={progress.soundMuted}
+          onToggleMute={toggleSound}
+          onEarnRelic={handleEarnRelic}
+          onSelectNextLocation={(nextId) => {
+            const nextLoc = getUnifiedLocation(nextId);
+            setActiveRpgLocation(null);
+            setProgress((p) => ({ ...p, selectedLocationId: nextLoc.id }));
+            setTravelerPos(nextLoc.standAt);
+            setActiveLookoutId(nextLoc.id);
+          }}
+          onClose={() => setActiveRpgLocation(null)}
+        />
+      )}
+
+      {activeRpgLocation &&
+        activeRpgLocation !== 'newgrange' &&
+        activeRpgLocation !== 'roundhouse' &&
+        activeRpgLocation !== 'rathcroghan' &&
+        activeRpgLocation !== 'grianan' && (
         <RpgLocationModal
           initialLocationId={activeRpgLocation}
           muted={progress.soundMuted}
@@ -793,7 +873,75 @@ export default function App() {
         />
       )}
 
-      {/* Discreet bottom-right buttons for teacher testing */}
+      {/* Secret Teacher Test Finale Menu (opened by tapping "X / 12 Relics" 5 times quickly) */}
+      {showTestFinaleMenu && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040814]/85 p-4"
+          style={{ fontFamily: '"Courier New", Consolas, "Lucida Console", monospace' }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="test-finale-menu-title"
+          onClick={() => setShowTestFinaleMenu(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[380px] bg-[#070f24] text-[#fcfcfc] px-5 py-5 text-center"
+            style={{
+              border: '3px solid #fcfcfc',
+              outline: '2px solid #f8cc28',
+              outlineOffset: '-7px',
+              boxShadow: '8px 8px 0 #000000',
+            }}
+          >
+            <p
+              id="test-finale-menu-title"
+              className="text-sm font-bold uppercase tracking-[0.08em] text-[#f8cc28]"
+            >
+              TEACHER TEST FINALE MENU
+            </p>
+            <p className="mt-1.5 text-[11px] font-bold uppercase leading-relaxed text-[#b8dcff]">
+              JUMP STRAIGHT TO THE BONUS ADVENTURE OR GRAND FINALE:
+            </p>
+
+            <div className="mt-4 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(progress.soundMuted);
+                  setShowTestFinaleMenu(false);
+                  setShowScotland(true);
+                }}
+                className="min-h-[44px] w-full px-4 bg-[#0d4a7a] hover:bg-[#1465a6] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs font-bold uppercase tracking-[0.06em] cursor-pointer"
+              >
+                ▶ VOYAGE TO SCOTLAND (DÁL RIATA)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(progress.soundMuted);
+                  setShowTestFinaleMenu(false);
+                  setShowCelticDash(true);
+                }}
+                className="min-h-[44px] w-full px-4 bg-[#007c2c] hover:bg-[#009c38] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs font-bold uppercase tracking-[0.06em] cursor-pointer"
+              >
+                ▶ CELTIC DASH GRAND FINALE
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(progress.soundMuted);
+                  setShowTestFinaleMenu(false);
+                }}
+                className="min-h-[40px] w-full px-4 bg-[#1b2438] hover:bg-[#2a3854] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs font-bold uppercase tracking-[0.06em] cursor-pointer"
+              >
+                CLOSE
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Discreet bottom-right teacher button for Scotland voyage */}
       <div className="fixed bottom-1.5 right-2 z-20 flex items-center gap-1.5">
         <button
           type="button"
@@ -805,17 +953,6 @@ export default function App() {
           className="px-2 py-0.5 rounded-md bg-[#122b33]/55 hover:bg-[#122b33]/85 text-[#d7e5e8]/75 hover:text-white text-[10px] font-semibold tracking-wide transition-colors cursor-pointer"
         >
           Test Scotland
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            playTap(progress.soundMuted);
-            setShowCelticDash(true);
-          }}
-          title="Teacher testing: launch Celtic Dash finale"
-          className="px-2 py-0.5 rounded-md bg-[#122b33]/55 hover:bg-[#122b33]/85 text-[#d7e5e8]/75 hover:text-white text-[10px] font-semibold tracking-wide transition-colors cursor-pointer"
-        >
-          Test Finale
         </button>
       </div>
     </main>
