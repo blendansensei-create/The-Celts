@@ -35,7 +35,15 @@ import { RelicPixelIcon } from './components/rpg/RelicArtwork';
 import { CurrachMapSprite, VoyagerBadgeIcon } from './components/ScotlandPixelArt';
 import { TeacherOfflineModal } from './components/TeacherOfflineModal';
 import { GrandCongratsModal } from './components/GrandCongratsModal';
+import { ArchDruidBossModal } from './components/ArchDruidBossModal';
 import { playHop, playTap, playUnlock } from './utils/audio';
+import {
+  MusicTrackId,
+  setMusicMuted,
+  setMusicTrack,
+  stopMusic,
+  unlockMusicAudio,
+} from './utils/chiptuneEngine';
 
 const STORAGE_KEY = 'ancient_eire_p4_progress_v1';
 
@@ -44,6 +52,7 @@ interface UnifiedProgress {
   earnedRelics: string[];
   soundMuted: boolean;
   scotlandCompleted: boolean;
+  archDruidDefeated: boolean;
 }
 
 const VALID_LOCATION_IDS = new Set<RpgLocationId>(UNIFIED_LOCATIONS.map((l) => l.id));
@@ -53,6 +62,7 @@ const DEFAULT_PROGRESS: UnifiedProgress = {
   earnedRelics: [],
   soundMuted: false,
   scotlandCompleted: false,
+  archDruidDefeated: false,
 };
 
 function loadProgress(): UnifiedProgress {
@@ -72,6 +82,7 @@ function loadProgress(): UnifiedProgress {
       earnedRelics: validRelics,
       soundMuted: Boolean(parsed.soundMuted),
       scotlandCompleted: Boolean(parsed.scotlandCompleted),
+      archDruidDefeated: Boolean(parsed.archDruidDefeated),
     };
   } catch {
     return DEFAULT_PROGRESS;
@@ -88,6 +99,7 @@ export default function App() {
   const [showScotland, setShowScotland] = useState(false);
   const [showTeacher, setShowTeacher] = useState(false);
   const [showTestFinaleMenu, setShowTestFinaleMenu] = useState(false);
+  const [showArchDruid, setShowArchDruid] = useState(false);
   const [showGrandCongrats, setShowGrandCongrats] = useState(false);
   const relicTapCountRef = useRef(0);
   const relicTapTimerRef = useRef<number | null>(null);
@@ -116,7 +128,7 @@ export default function App() {
     }
   }, [progress]);
 
-  // Automatically trigger the Grand 12/12 Congratulations Screen the moment the 12th Relic is earned
+  // Unlock and launch The Arch-Druid of Ancient Éire the moment all 12/12 Relics are collected
   useEffect(() => {
     const prev = prevRelicCountRef.current;
     const cur = progress.earnedRelics.length;
@@ -124,9 +136,47 @@ export default function App() {
     if (prev < TOTAL_RPG_RELICS && cur >= TOTAL_RPG_RELICS) {
       setActiveRpgLocation(null);
       setActiveLookoutId(null);
-      setShowGrandCongrats(true);
+      setShowArchDruid(true);
     }
   }, [progress.earnedRelics.length]);
+
+  // Safely initialize/resume Web Audio Chiptune engine on first user click, touch, or keypress
+  useEffect(() => {
+    const handleFirstGesture = () => {
+      unlockMusicAudio();
+    };
+    window.addEventListener('pointerdown', handleFirstGesture, { once: true, passive: true });
+    window.addEventListener('keydown', handleFirstGesture, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+      stopMusic();
+    };
+  }, []);
+
+  // Sync the classroom Mute / Unmute button with the Chiptune music engine
+  useEffect(() => {
+    setMusicMuted(progress.soundMuted);
+  }, [progress.soundMuted]);
+
+  // Automatically switch between the 4 looping retro Celtic chiptune tracks based on active screen
+  useEffect(() => {
+    let nextTrack: MusicTrackId = 'title_overworld';
+    if (showGrandCongrats) {
+      nextTrack = 'victory';
+    } else if (
+      showArchDruid ||
+      activeRpgLocation === 'causeway' ||
+      activeRpgLocation === 'rathcroghan'
+    ) {
+      nextTrack = 'boss';
+    } else if (activeRpgLocation !== null) {
+      nextTrack = 'exploration';
+    } else {
+      nextTrack = 'title_overworld';
+    }
+    setMusicTrack(nextTrack);
+  }, [activeRpgLocation, showArchDruid, showGrandCongrats]);
 
   // Clean up timers on unmount
   useEffect(() => {
@@ -225,7 +275,7 @@ export default function App() {
       if (p.earnedRelics.includes(relicId)) return p;
       const nextRelics = [...p.earnedRelics, relicId];
       if (nextRelics.length >= TOTAL_RPG_RELICS) {
-        showToast('All 12 Relics collected! The Voyage to Scotland is unlocked!');
+        showToast('All 12 Relics collected! Face The Arch-Druid of Ancient Éire!');
       } else {
         showToast(`${relicName} Relic collected! (${nextRelics.length}/${TOTAL_RPG_RELICS})`);
       }
@@ -244,6 +294,7 @@ export default function App() {
     setActiveRpgLocation(null);
     setShowCelticDash(false);
     setShowScotland(false);
+    setShowArchDruid(false);
     setShowGrandCongrats(false);
     setShowResetConfirm(false);
     try {
@@ -256,6 +307,7 @@ export default function App() {
       earnedRelics: [],
       soundMuted: progress.soundMuted,
       scotlandCompleted: false,
+      archDruidDefeated: false,
     };
     setProgress(reset);
     setTravelerPos(getUnifiedLocation('roundhouse').standAt);
@@ -263,6 +315,7 @@ export default function App() {
   };
 
   const toggleSound = () => {
+    unlockMusicAudio();
     setProgress((p) => {
       const nextMuted = !p.soundMuted;
       if (!nextMuted) playTap(false);
@@ -429,7 +482,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Retro NES 12/12 Relics Celebration Banner on the overworld map */}
+          {/* Retro NES 12/12 Relics Celebration / Final Arch-Druid Banner on the overworld map */}
           {allRelicsFound && (
             <div
               role="status"
@@ -444,17 +497,23 @@ export default function App() {
               }}
             >
               <p className="text-[10px] sm:text-[11px] font-bold uppercase leading-snug tracking-[0.04em] text-[#f8cc28]">
-                ALL 12 RELICS FOUND! SAIL TO SCOTLAND TO UNLOCK CELTIC DASH!
+                {progress.archDruidDefeated
+                  ? 'ALL 12 RELICS FOUND! SAIL TO SCOTLAND TO UNLOCK CELTIC DASH!'
+                  : 'ALL 12 RELICS FOUND! FACE THE ARCH-DRUID OF ANCIENT ÉIRE!'}
               </p>
               <button
                 type="button"
                 onClick={() => {
                   playTap(progress.soundMuted);
-                  setShowScotland(true);
+                  if (progress.archDruidDefeated) {
+                    setShowScotland(true);
+                  } else {
+                    setShowArchDruid(true);
+                  }
                 }}
                 className="shrink-0 px-2.5 py-1 bg-[#007c2c] hover:bg-[#009c38] border-2 border-[#fcfcfc] text-[#fcfcfc] text-[10px] font-bold uppercase cursor-pointer"
               >
-                SAIL ▶
+                {progress.archDruidDefeated ? 'SAIL ▶' : 'BOSS ▶'}
               </button>
             </div>
           )}
@@ -646,16 +705,29 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   playTap(progress.soundMuted);
-                  if (scotlandCompleted) {
+                  if (!progress.archDruidDefeated) {
+                    setShowArchDruid(true);
+                  } else if (scotlandCompleted) {
                     setShowCelticDash(true);
                   } else {
                     setShowScotland(true);
                   }
                 }}
-                title={scotlandCompleted ? 'Play Celtic Dash Grand Finale' : 'Sail to Scotland (Dál Riata)'}
+                title={
+                  !progress.archDruidDefeated
+                    ? 'Challenge The Arch-Druid of Ancient Éire'
+                    : scotlandCompleted
+                    ? 'Play Celtic Dash Grand Finale'
+                    : 'Sail to Scotland (Dál Riata)'
+                }
                 className="btn-chunky shrink-0 min-h-[46px] lg:min-h-[52px] px-3.5 rounded-xl bg-[#d4961a] hover:bg-[#c28714] border-2 border-[#734a08] text-[#1f1609] shadow-[0_4px_0_#734a08] text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                {scotlandCompleted ? (
+                {!progress.archDruidDefeated ? (
+                  <>
+                    <Swords className="w-4 h-4 shrink-0" />
+                    <span className="hidden sm:inline">Boss</span>
+                  </>
+                ) : scotlandCompleted ? (
                   <>
                     <Gamepad2 className="w-4 h-4 shrink-0" />
                     <span className="hidden sm:inline">Dash</span>
@@ -889,9 +961,23 @@ export default function App() {
         />
       )}
 
+      {showArchDruid && (
+        <ArchDruidBossModal
+          muted={progress.soundMuted}
+          onToggleMute={toggleSound}
+          onVictory={() => {
+            setProgress((p) => ({ ...p, archDruidDefeated: true }));
+            setShowArchDruid(false);
+            setShowGrandCongrats(true);
+          }}
+          onClose={() => setShowArchDruid(false)}
+        />
+      )}
+
       {showGrandCongrats && (
         <GrandCongratsModal
           muted={progress.soundMuted}
+          onToggleMute={toggleSound}
           onSetSailScotland={() => {
             setShowGrandCongrats(false);
             setShowScotland(true);
@@ -931,6 +1017,17 @@ export default function App() {
             </p>
 
             <div className="mt-4 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(progress.soundMuted);
+                  setShowTestFinaleMenu(false);
+                  setShowArchDruid(true);
+                }}
+                className="min-h-[44px] w-full px-4 bg-[#4a185e] hover:bg-[#652280] border-2 border-[#f8cc28] text-[#ffe875] text-xs font-bold uppercase tracking-[0.06em] cursor-pointer"
+              >
+                ⚡ FINAL BOSS: THE ARCH-DRUID
+              </button>
               <button
                 type="button"
                 onClick={() => {
