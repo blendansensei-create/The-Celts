@@ -1,5 +1,12 @@
-import { Rect, RPG_H, RPG_W, RpgInteractable } from './rpgData';
+import { RPG_H, RPG_W, RpgInteractable } from './rpgData';
 import type { RpgRenderState } from './rpgRenderer';
+import {
+  drawAnimatedPixelWaves,
+  drawCobbleWall,
+  drawOvalShadow,
+  drawTorchlightPool,
+  fillTiledFloor,
+} from './pixelTextures';
 
 export interface CollectibleItem {
   id: string;
@@ -132,27 +139,26 @@ export function drawExtendedRpgRoom(ctx: CanvasRenderingContext2D, s: RpgRenderS
 /* LOCATION 1 — THE ROUNDHOUSE                                               */
 /* ========================================================================= */
 function drawRoundhouseRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  ctx.fillStyle = '#24170c';
+  // Deep cozy iron-age night earth outside the thatched roof
+  ctx.fillStyle = '#1c120a';
   ctx.fillRect(0, 0, RPG_W, RPG_H);
 
-  // Outer thatched roof rim & wattle-and-daub wall
+  // Thatched straw roof rim + wattle-and-daub timber wall with 6px bottom drop shadow
   ctx.fillStyle = '#c4963c';
   ctx.fillRect(52, 24, 376, 224);
-  ctx.fillStyle = '#754e27';
-  ctx.fillRect(62, 34, 356, 204);
-  // Warm packed-earth floor
-  ctx.fillStyle = '#5c3c22';
-  ctx.fillRect(70, 42, 340, 188);
-
-  // Woven rush floor mats
-  ctx.fillStyle = '#734f2c';
-  for (let y = 52; y < 216; y += 22) {
-    for (let x = 82; x < 390; x += 32) {
-      ctx.fillRect(x, y, 22, 12);
-    }
+  ctx.fillStyle = '#a37828';
+  for (let x = 56; x < 424; x += 10) {
+    ctx.fillRect(x, 24, 4, 10);
+    ctx.fillRect(x, 238, 4, 10);
   }
+  drawCobbleWall(ctx, 62, 34, 356, 204, 'timber', false);
+  // Textured warm packed-earth & rush-mat floor
+  fillTiledFloor(ctx, 'earthFloor', 70, 42, 340, 188);
+  // Inner north wall cast shadow onto floor
+  ctx.fillStyle = 'rgba(10, 6, 2, 0.38)';
+  ctx.fillRect(70, 42, 340, 6);
 
-  // Timber roof posts around the ring
+  // Timber roof posts around the ring with oval shadows
   const posts = [
     [82, 52],
     [388, 52],
@@ -160,26 +166,24 @@ function drawRoundhouseRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     [388, 208],
   ];
   for (const [tx, ty] of posts) {
-    ctx.fillStyle = '#29170a';
-    ctx.fillRect(tx, ty, 12, 12);
-    ctx.fillStyle = '#9c6330';
-    ctx.fillRect(tx + 2, ty + 2, 8, 8);
+    drawOvalShadow(ctx, tx + 6, ty + 13, 8, 3);
+    drawCobbleWall(ctx, tx, ty, 12, 12, 'timber', false);
   }
 
-  // Central Stone Hearth Pit
+  // Central Stone Hearth Pit with warm flickering torchlight pool
   const hx = 240;
   const hy = 122;
-  ctx.fillStyle = '#22201e';
-  ctx.fillRect(hx - 24, hy - 20, 48, 40);
-  ctx.fillStyle = '#857e75';
-  ctx.fillRect(hx - 20, hy - 16, 40, 32);
+  drawTorchlightPool(ctx, hx, hy, s.time, 1, 'warm');
+  if (s.hearthLit) {
+    drawTorchlightPool(ctx, hx, hy, s.time + 0.5, 2, 'warm');
+  }
+  drawOvalShadow(ctx, hx, hy + 21, 26, 6);
+  drawCobbleWall(ctx, hx - 24, hy - 20, 48, 40, 'mossy', false);
   ctx.fillStyle = '#291c14';
   ctx.fillRect(hx - 14, hy - 10, 28, 20);
 
   if (s.hearthLit) {
     const f = Math.floor(s.time * 10) % 2;
-    ctx.fillStyle = 'rgba(255, 160, 40, 0.36)';
-    ctx.fillRect(hx - 26, hy - 22, 52, 44);
     ctx.fillStyle = '#e8481c';
     ctx.fillRect(hx - 9, hy - 8 - f, 18, 15 + f);
     ctx.fillStyle = '#f8cc28';
@@ -193,13 +197,14 @@ function drawRoundhouseRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     ctx.fillRect(hx - 2, hy - 1, 4, 2);
   }
 
-  // Collectible Peat Firewood Bundles
+  // Collectible Peat Firewood Bundles with soft oval shadows
   for (const c of s.collectibles) {
     if (c.collected) continue;
     const bob = Math.sin(s.time * 5 + c.x) * 1.5;
     const cx = px(c.x);
     const cy = px(c.y + bob);
-    ctx.fillStyle = '#1f1208';
+    drawOvalShadow(ctx, cx, c.y + 8, 10, 3);
+    ctx.fillStyle = '#140c05';
     ctx.fillRect(cx - 10, cy - 7, 20, 14);
     ctx.fillStyle = '#8c4c20';
     ctx.fillRect(cx - 8, cy - 5, 16, 10);
@@ -217,14 +222,12 @@ function drawRoundhouseRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 /* LOCATION 2 — THE DRUID'S GATE                                             */
 /* ========================================================================= */
 function drawDruidsGateRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Deep forest canopy border
-  ctx.fillStyle = '#12331b';
-  ctx.fillRect(0, 0, RPG_W, RPG_H);
-  // Lush mossy oak clearing
-  ctx.fillStyle = '#2d7539';
-  ctx.fillRect(42, 30, 396, 214);
-  ctx.fillStyle = '#3b8c44';
-  ctx.fillRect(54, 40, 372, 194);
+  // Deep woodland border & textured mossy oak clearing
+  fillTiledFloor(ctx, 'forestGrass', 0, 0, RPG_W, RPG_H);
+  fillTiledFloor(ctx, 'grass', 54, 40, 372, 194);
+
+  // Subtle earthen ritual path connecting the 3 Ogham stones
+  fillTiledFloor(ctx, 'dirtPath', 120, 100, 240, 26);
 
   // Pixel wildflowers & sacred oak leaves
   for (let i = 0; i < 18; i++) {
@@ -234,30 +237,37 @@ function drawDruidsGateRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     ctx.fillRect(fx, fy, 3, 3);
   }
 
-  // Oak tree trunks framing the top & sides
-  for (let x = 24; x < RPG_W - 24; x += 48) {
-    ctx.fillStyle = '#1d4d25';
-    ctx.fillRect(x, 6, 36, 26);
-    ctx.fillStyle = '#2d7539';
-    ctx.fillRect(x + 4, 10, 28, 16);
+  // Thick ancient oak tree canopies framing top with 6px drop shadows
+  for (let x = 16; x < RPG_W - 16; x += 44) {
+    ctx.fillStyle = 'rgba(6, 12, 8, 0.36)';
+    ctx.fillRect(x + 2, 32, 34, 6);
+    ctx.fillStyle = '#0e2915';
+    ctx.fillRect(x, 4, 38, 28);
+    ctx.fillStyle = '#1e572a';
+    ctx.fillRect(x + 2, 6, 34, 24);
+    ctx.fillStyle = '#33853e';
+    ctx.fillRect(x + 5, 8, 28, 12);
+    ctx.fillStyle = '#5ab559';
+    ctx.fillRect(x + 8, 9, 14, 4);
   }
 
-  // 3 Tall Ogham Standing Stones
+  // 3 Tall Ogham Standing Stones with oval shadows & crisp dark outlines
   for (const c of s.collectibles) {
     const sx = px(c.x);
     const sy = px(c.y);
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(sx - 12, sy + 12, 24, 6);
+    drawOvalShadow(ctx, sx, sy + 14, 13, 4);
     if (c.collected) {
       ctx.fillStyle = 'rgba(95, 212, 110, 0.32)';
       ctx.fillRect(sx - 18, sy - 22, 36, 40);
     }
-    ctx.fillStyle = '#1c2420';
+    ctx.fillStyle = '#141a17';
     ctx.fillRect(sx - 10, sy - 16, 20, 30);
     ctx.fillStyle = '#7e8c84';
     ctx.fillRect(sx - 8, sy - 14, 16, 26);
+    ctx.fillStyle = '#abb8b0';
+    ctx.fillRect(sx - 8, sy - 14, 16, 3);
     // Carved Ogham stem line & notches
-    ctx.fillStyle = c.collected ? '#7dff8e' : '#d9c068';
+    ctx.fillStyle = c.collected ? '#7dff8e' : '#f8cc28';
     ctx.fillRect(sx - 1, sy - 11, 2, 20);
     ctx.fillRect(sx - 5, sy - 8, 4, 2);
     ctx.fillRect(sx + 1, sy - 3, 4, 2);
@@ -280,17 +290,16 @@ function drawDruidsGateRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 /* LOCATION 3 — THE HILL OF TARA                                             */
 /* ========================================================================= */
 function drawTaraRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  ctx.fillStyle = '#245227';
-  ctx.fillRect(0, 0, RPG_W, RPG_H);
+  fillTiledFloor(ctx, 'forestGrass', 0, 0, RPG_W, RPG_H);
   // Royal hilltop ringfort earthwork
-  ctx.fillStyle = '#387d39';
-  ctx.fillRect(36, 28, 408, 218);
-  ctx.fillStyle = '#53a64b';
-  ctx.fillRect(52, 40, 376, 194);
+  drawCobbleWall(ctx, 36, 28, 408, 218, 'mossy', false);
+  fillTiledFloor(ctx, 'grass', 48, 38, 384, 198);
+  // Top embankment drop shadow
+  ctx.fillStyle = 'rgba(8, 16, 10, 0.34)';
+  ctx.fillRect(48, 38, 384, 6);
 
-  // Ceremonial dirt path up to Lia Fáil
-  ctx.fillStyle = '#c4a86e';
-  ctx.fillRect(222, 86, 36, 146);
+  // Textured ceremonial dirt path up to Lia Fáil
+  fillTiledFloor(ctx, 'dirtPath', 222, 86, 36, 148);
 
   // Lia Fáil (Stone of Destiny) standing stone at northern crest
   const lx = 240;
@@ -330,24 +339,22 @@ function drawTaraRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 /* ========================================================================= */
 function drawUisneachRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   // Emerald hilltop meadow & distant Midlands hills
-  ctx.fillStyle = '#1f4722';
-  ctx.fillRect(0, 0, RPG_W, RPG_H);
-  ctx.fillStyle = '#397d38';
-  ctx.fillRect(32, 24, 416, 226);
-  ctx.fillStyle = '#4c9944';
-  ctx.fillRect(42, 34, 396, 206);
+  fillTiledFloor(ctx, 'forestGrass', 0, 0, RPG_W, RPG_H);
+  drawCobbleWall(ctx, 32, 24, 416, 226, 'mossy', false);
+  fillTiledFloor(ctx, 'grass', 42, 34, 396, 206);
+  ctx.fillStyle = 'rgba(8, 16, 10, 0.34)';
+  ctx.fillRect(42, 34, 396, 6);
 
-  // Faint four-province cross roads meeting at the Catstone!
-  ctx.fillStyle = '#8f7d56';
-  ctx.fillRect(230, 48, 20, 174);
-  ctx.fillRect(82, 124, 316, 18);
+  // Four-province ceremonial gravel crossroads meeting at the Catstone!
+  fillTiledFloor(ctx, 'dirtPath', 230, 48, 20, 174);
+  fillTiledFloor(ctx, 'dirtPath', 82, 124, 316, 18);
 
   // Central Catstone (Aill na Míreann) — famous limestone boulder with eternal flame
   const cx = 240;
   const cy = 132;
   const f = Math.floor(s.time * 9) % 2;
-  ctx.fillStyle = 'rgba(255, 168, 48, 0.28)';
-  ctx.fillRect(cx - 28, cy - 24, 56, 48);
+  drawTorchlightPool(ctx, cx, cy, s.time, 3, 'warm');
+  drawOvalShadow(ctx, cx, cy + 16, 23, 6);
   ctx.fillStyle = '#242220';
   ctx.fillRect(cx - 20, cy - 15, 40, 30);
   ctx.fillStyle = '#8e918a';
@@ -430,35 +437,24 @@ function drawUisneachRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 /* ========================================================================= */
 function drawRathcroghanRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   // Deep Connacht underground cavern rock
-  ctx.fillStyle = '#120c1a';
+  ctx.fillStyle = '#100a17';
   ctx.fillRect(0, 0, RPG_W, RPG_H);
 
-  // Outer jagged cavern rim
-  ctx.fillStyle = '#332842';
-  ctx.fillRect(42, 26, 396, 224);
-  // Cavern floor
-  ctx.fillStyle = '#241c30';
-  ctx.fillRect(52, 36, 376, 206);
+  // Outer carved cavern wall & cracked slate cavern floor
+  drawCobbleWall(ctx, 42, 26, 396, 224, 'cavern', false);
+  fillTiledFloor(ctx, 'cavernFloor', 52, 36, 376, 206);
+  // Top cavern wall 6px drop shadow
+  ctx.fillStyle = 'rgba(4, 2, 8, 0.45)';
+  ctx.fillRect(52, 36, 376, 6);
 
-  // Subtle cavern flagstones
-  ctx.fillStyle = '#2d233d';
-  for (let y = 44; y < 236; y += 20) {
-    for (let x = 60; x < 416; x += 26) {
-      ctx.fillRect(x, y, 22, 16);
-    }
-  }
-
-  // Cave entrance wall pillars separating safe tablet alcove from boss arena
+  // Cave entrance wall pillars with 6px bottom drop shadows separating safe tablet alcove from boss arena
   for (const w of s.walls) {
     if (w.y >= 180 && w.h <= 14) {
-      ctx.fillStyle = '#140f1c';
-      ctx.fillRect(w.x, w.y, w.w, w.h);
-      ctx.fillStyle = '#534566';
-      ctx.fillRect(w.x + 2, w.y + 2, Math.max(0, w.w - 4), Math.max(0, w.h - 4));
+      drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'cavern', true);
     }
   }
 
-  // Flickering Samhain wall torches
+  // Flickering Samhain torchlight pools!
   const torches = [
     [60, 44],
     [412, 44],
@@ -467,10 +463,14 @@ function drawRathcroghanRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     [190, 186],
     [284, 186],
   ];
+  for (let i = 0; i < torches.length; i++) {
+    const [tx, ty] = torches[i];
+    drawTorchlightPool(ctx, tx + 3, ty + 4, s.time, i + 1, 'samhain');
+  }
   for (const [tx, ty] of torches) {
     const f = Math.floor(s.time * 9 + tx) % 2;
-    ctx.fillStyle = 'rgba(180, 120, 255, 0.22)';
-    ctx.fillRect(tx - 8, ty - 8, 22, 22);
+    ctx.fillStyle = '#160d24';
+    ctx.fillRect(tx - 1, ty - f - 1, 8, 10 + f);
     ctx.fillStyle = '#9a5cff';
     ctx.fillRect(tx, ty - f, 6, 8 + f);
     ctx.fillStyle = '#ffe87c';
@@ -499,9 +499,8 @@ function drawRathcroghanRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     const flash = g.flashTimer > 0 && Math.floor(g.flashTimer * 20) % 2 === 0;
     const shieldUp = g.shieldDownTimer <= 0;
 
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fillRect(gx - 18, gy + 14, 36, 8);
+    // Soft oval ground shadow under Otherworld Guardian
+    drawOvalShadow(ctx, gx, gy + 17, 19, 5);
 
     // Shield aura when active
     if (shieldUp) {
@@ -560,36 +559,20 @@ function drawRathcroghanRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 /* LOCATION 10 — GRIANÁN OF AILEACH (Concentric Stone Fort & Boar Dodge)     */
 /* ========================================================================= */
 function drawGriananRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Sparkling northern Donegal sea loughs visible around the hilltop!
-  ctx.fillStyle = '#144c7a';
-  ctx.fillRect(0, 0, RPG_W, RPG_H);
-  const wShift = Math.floor(s.time * 16) % 24;
-  ctx.fillStyle = '#5ec4e8';
-  for (let y = 10; y < RPG_H; y += 26) {
-    ctx.fillRect(6 + ((y + wShift) % 18), y, 16, 2);
-    ctx.fillRect(RPG_W - 34 + ((y + wShift) % 14), y + 8, 16, 2);
-  }
+  // Animated 16-bit northern Donegal sea loughs visible around the hilltop!
+  drawAnimatedPixelWaves(ctx, 0, 0, RPG_W, RPG_H, s.time);
 
-  // Green Donegal hilltop & outer dry-stone cashel walls
-  ctx.fillStyle = '#2d6e35';
-  ctx.fillRect(28, 18, 424, 238);
-  ctx.fillStyle = '#4e9146';
-  ctx.fillRect(42, 32, 396, 214);
+  // Green Donegal hilltop & textured coastal cashel turf
+  fillTiledFloor(ctx, 'forestGrass', 28, 18, 424, 238);
+  fillTiledFloor(ctx, 'cliffGrass', 42, 32, 396, 214);
 
-  // Inner concentric stone terrace ring floor tint
-  ctx.fillStyle = '#6b7570';
-  ctx.fillRect(126, 78, 228, 108);
-  ctx.fillStyle = '#599c4c';
-  ctx.fillRect(140, 92, 200, 80);
+  // Inner concentric stone terrace ring floor
+  fillTiledFloor(ctx, 'limestoneFloor', 126, 78, 228, 108);
+  fillTiledFloor(ctx, 'grass', 140, 92, 200, 80);
 
-  // Draw all concentric dry-stone walls
+  // Draw all concentric mossy dry-stone walls with 6px bottom drop shadows!
   for (const w of s.walls) {
-    ctx.fillStyle = '#23282b';
-    ctx.fillRect(w.x, w.y, w.w, w.h);
-    ctx.fillStyle = '#7e868c';
-    ctx.fillRect(w.x + 2, w.y + 2, Math.max(0, w.w - 4), Math.max(0, w.h - 4));
-    ctx.fillStyle = '#b4bdc4';
-    ctx.fillRect(w.x + 3, w.y + 2, Math.max(0, w.w - 6), 3);
+    drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'mossy', w.y < 236);
   }
 
   // Central Summit Altar (place 3 Ogham keystones here!)
@@ -632,11 +615,10 @@ function drawGriananRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     const facing = boar.vx >= 0 ? 1 : -1;
     const step = boar.stunTimer > 0 ? 0 : Math.floor(s.time * 10) % 2;
 
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(bx, by + boar.h - 2, boar.w, 4);
-    // Chunky dark brown pixel boar body
-    ctx.fillStyle = '#1f120a';
-    ctx.fillRect(bx, by + 2, boar.w, boar.h - 2);
+    drawOvalShadow(ctx, bx + boar.w / 2, by + boar.h, boar.w / 2 + 1, 3.5);
+    // Chunky dark-outlined pixel boar body
+    ctx.fillStyle = '#120a05';
+    ctx.fillRect(bx - 1, by + 1, boar.w + 2, boar.h);
     ctx.fillStyle = boar.stunTimer > 0 ? '#8c6952' : '#6b3f22';
     ctx.fillRect(bx + 2, by + 4, boar.w - 4, boar.h - 6);
     // Bristle ridge
@@ -672,45 +654,32 @@ function drawGriananRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 /* LOCATION 11 — CROAGH PATRICK (Lughnasadh Mountain Ascent & Hermit Trial)  */
 /* ========================================================================= */
 function drawCroaghRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Golden late-summer Clew Bay sky & islands across the top horizon
-  ctx.fillStyle = '#2d6fa3';
-  ctx.fillRect(0, 0, RPG_W, 34);
+  // Animated Clew Bay sparkling water & emerald islands across the top horizon
+  drawAnimatedPixelWaves(ctx, 0, 0, RPG_W, 34, s.time);
   ctx.fillStyle = '#f8cc28';
   ctx.fillRect(408, 6, 16, 16);
+  ctx.fillStyle = '#fff9cc';
+  ctx.fillRect(410, 8, 8, 6);
   ctx.fillStyle = '#387d39';
   ctx.fillRect(72, 20, 34, 8);
   ctx.fillRect(156, 22, 46, 7);
   ctx.fillRect(320, 19, 38, 9);
 
-  // Steep scree mountain rock slope
-  ctx.fillStyle = '#524b44';
+  // Steep mountain rock slope & textured quartz scree footpath
+  ctx.fillStyle = '#474039';
   ctx.fillRect(0, 30, RPG_W, RPG_H - 30);
-  // Lighter winding switchback rocky footpath
-  ctx.fillStyle = '#857b6e';
-  ctx.fillRect(42, 34, 396, 212);
+  fillTiledFloor(ctx, 'screePath', 42, 34, 396, 212);
 
-  // Subtle scree pebbles on the footpath
-  ctx.fillStyle = '#9c9284';
-  for (let y = 44; y < 236; y += 22) {
-    for (let x = 54; x < 424; x += 36) {
-      ctx.fillRect(x, y, 10, 6);
-    }
-  }
-
-  // Summit golden harvest circle around Hermit
-  ctx.fillStyle = '#689e48';
-  ctx.fillRect(178, 36, 124, 50);
+  // Summit golden harvest meadow around Hermit
+  fillTiledFloor(ctx, 'grass', 178, 36, 124, 50);
   ctx.fillStyle = '#d4aa3b';
   ctx.fillRect(214, 42, 52, 38);
+  ctx.fillStyle = '#ffe37d';
+  ctx.fillRect(216, 44, 48, 3);
 
-  // Steep rocky switchback cliff ledges (walls)
+  // Steep rocky switchback cliff ledges (with 6px drop shadows!)
   for (const w of s.walls) {
-    ctx.fillStyle = '#29241f';
-    ctx.fillRect(w.x, w.y, w.w, w.h);
-    ctx.fillStyle = '#63594f';
-    ctx.fillRect(w.x + 2, w.y + 2, Math.max(0, w.w - 4), Math.max(0, w.h - 4));
-    ctx.fillStyle = '#9c9184';
-    ctx.fillRect(w.x + 3, w.y + 2, Math.max(0, w.w - 6), 3);
+    drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'scree', w.y < 236);
   }
 
   // Slow-rolling pixel pebbles / boulders tumbling down the mountain!
@@ -740,26 +709,12 @@ function drawCroaghRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 /* LOCATION 12 — ROCK OF CASHEL (Final Boss Trial: Champion of Munster)      */
 /* ========================================================================= */
 function drawCashelRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Golden Vale greenery around the limestone outcrop
-  ctx.fillStyle = '#2d6a3e';
-  ctx.fillRect(0, 0, RPG_W, RPG_H);
+  // Textured Golden Vale greenery around the limestone outcrop
+  fillTiledFloor(ctx, 'grass', 0, 0, RPG_W, RPG_H);
 
-  // Grand limestone fortress walls
-  ctx.fillStyle = '#474f57';
-  ctx.fillRect(32, 20, 416, 232);
-  ctx.fillStyle = '#a3aeb8';
-  ctx.fillRect(42, 30, 396, 214);
-  // Courtyard flagstone paving
-  ctx.fillStyle = '#cfd7de';
-  ctx.fillRect(48, 36, 384, 202);
-
-  // Limestone floor grid
-  ctx.fillStyle = '#bec8d1';
-  for (let y = 42; y < 232; y += 20) {
-    for (let x = 54; x < 424; x += 28) {
-      ctx.fillRect(x, y, 24, 16);
-    }
-  }
+  // Grand limestone fortress courtyard with tiled dressed flagstones
+  drawCobbleWall(ctx, 32, 20, 416, 232, 'limestone', true);
+  fillTiledFloor(ctx, 'limestoneFloor', 48, 36, 384, 202);
 
   // Carved Celtic ring-cross motif in centre of the Royal Courtyard
   ctx.fillStyle = '#9aa8b5';
@@ -769,14 +724,9 @@ function drawCashelRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   ctx.lineWidth = 3;
   ctx.strokeRect(222, 96, 36, 36);
 
-  // Limestone fortress battlements & gateway columns
+  // Limestone fortress battlements & gateway columns with 6px bottom drop shadows!
   for (const w of s.walls) {
-    ctx.fillStyle = '#262d33';
-    ctx.fillRect(w.x, w.y, w.w, w.h);
-    ctx.fillStyle = '#8b96a1';
-    ctx.fillRect(w.x + 2, w.y + 2, Math.max(0, w.w - 4), Math.max(0, w.h - 4));
-    ctx.fillStyle = '#e0e7ed';
-    ctx.fillRect(w.x + 3, w.y + 2, Math.max(0, w.w - 6), 3);
+    drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'limestone', w.y < 232);
   }
 
   // Royal Munster banners along north wall
@@ -804,8 +754,8 @@ function drawCashelRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   const flash = ch.flashTimer > 0 && Math.floor(ch.flashTimer * 20) % 2 === 0;
   const bowOffset = ch.state === 'bow' ? 4 : 0;
 
-  ctx.fillStyle = 'rgba(0,0,0,0.38)';
-  ctx.fillRect(cx - 14, cy + 14, 28, 6);
+  // Soft oval shadow under Royal Champion
+  drawOvalShadow(ctx, cx, cy + 16, 16, 5);
 
   // Royal blue & gold Munster cloak
   ctx.fillStyle = flash ? '#ffffff' : '#121829';
@@ -869,9 +819,8 @@ export function drawExtendedNpc(
   const y = px(item.y);
   const bob = Math.floor(time * 2.5) % 2;
 
-  // Ground shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.fillRect(x + 2, y + item.h - 3, item.w - 4, 4);
+  // Soft oval ground shadow under NPC
+  drawOvalShadow(ctx, x + item.w / 2, y + item.h - 1, 8, 3);
 
   // Palette per NPC role
   let cloak = '#248c3e';

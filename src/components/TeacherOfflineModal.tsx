@@ -58,8 +58,8 @@ export function TeacherOfflineModal({
           <div className="border-t border-[#d6c297] pt-3 space-y-1.5">
             <p className="font-bold text-[#2c2015]">Progress on This Tablet</p>
             <p className="tabular-nums">
-              {completedCount} of 5 Celtic stops completed. Students can tap any unlocked or
-              completed stop on the map or the journey strip.
+              {completedCount} of 12 Celtic Relics collected. Students can tap any of the 12 sites
+              on the Ancient Éire map or in the side list to view the lookout and enter its quest.
             </p>
           </div>
 
@@ -79,7 +79,7 @@ export function TeacherOfflineModal({
             ) : (
               <div className="flex flex-col gap-2.5 bg-[#fde8e2] border-2 border-[#b85a4a] rounded-xl p-3">
                 <p className="font-bold text-[#732319] text-center">
-                  Start back at Stop 1 with 0 stars?
+                  Start fresh at The Roundhouse with 0 Relics?
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
                   <button

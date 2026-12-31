@@ -54,10 +54,10 @@ import {
 
 interface RpgLocationModalProps {
   initialLocationId: RpgLocationId;
-  earnedRelics: string[];
   muted: boolean;
   onToggleMute: () => void;
   onEarnRelic: (relicId: string, relicName: string) => void;
+  onSelectNextLocation?: (nextId: RpgLocationId) => void;
   onClose: () => void;
 }
 
@@ -279,10 +279,10 @@ function recomputeNewgrangeBeam(state: RpgRenderState) {
 
 export function RpgLocationModal({
   initialLocationId,
-  earnedRelics,
   muted,
   onToggleMute,
   onEarnRelic,
+  onSelectNextLocation,
   onClose,
 }: RpgLocationModalProps) {
   const [locationId, setLocationId] = useState<RpgLocationId>(initialLocationId);
@@ -294,12 +294,14 @@ export function RpgLocationModal({
   const [relicCardOpen, setRelicCardOpen] = useState(false);
   const [resetBanner, setResetBanner] = useState(false);
   const [actionLabel, setActionLabel] = useState('SWING');
+  const [floatingPrompt, setFloatingPrompt] = useState<{ x: number; y: number; text: string } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const resetRoomTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const stateRef = useRef<RpgRenderState>(createRoomState(initialLocationId));
+  const lastPromptKeyRef = useRef<string>('');
   const heartsRef = useRef(3);
   const mutedRef = useRef(muted);
   const dialogueOpenRef = useRef(false);
@@ -375,6 +377,8 @@ export function RpgLocationModal({
     setNoticeText(null);
     setRelicCardOpen(false);
     setResetBanner(false);
+    lastPromptKeyRef.current = '';
+    setFloatingPrompt(null);
   }, []);
 
   const damagePlayer = useCallback(
@@ -1046,6 +1050,13 @@ export function RpgLocationModal({
         }
 
         s.nearbyPrompt = prompt;
+        const promptKey = prompt ? `${Math.round(prompt.x)}|${Math.round(prompt.y)}|${prompt.text}` : '';
+        if (promptKey !== lastPromptKeyRef.current) {
+          lastPromptKeyRef.current = promptKey;
+          setFloatingPrompt(
+            prompt ? { x: Math.round(prompt.x), y: Math.round(prompt.y), text: prompt.text } : null
+          );
+        }
         if (now - lastLabelSync > 120) {
           lastLabelSync = now;
           setActionLabel(nextBtnLabel);
@@ -1128,8 +1139,8 @@ export function RpgLocationModal({
           boxShadow: '8px 8px 0 #000000',
         }}
       >
-        {/* Top Retro NES HUD Bar (3 Hearts, Title, Location Switcher 4–7, Audio, Close) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#000000] border-b-2 border-[#fcfcfc] shrink-0">
+        {/* Top Retro NES HUD Bar (3 Hearts, Title, Restart, Audio, Close — zero debug jump bar) */}
+        <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#000000] border-b-2 border-[#fcfcfc] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* 3-Heart HUD */}
             <div className="flex items-center gap-1 shrink-0" aria-label={`${hearts} of 3 hearts`}>
@@ -1153,36 +1164,7 @@ export function RpgLocationModal({
             </h2>
           </div>
 
-          {/* Quick Location Tabs 1–12 + Utilities */}
-          <div className="flex items-center gap-1 flex-wrap justify-end">
-            <div className="flex items-center gap-0.5 flex-wrap">
-              {RPG_LOCATIONS.map((loc) => {
-                const hasRelic = earnedRelics.includes(loc.relicId);
-                const active = loc.id === locationId;
-                return (
-                  <button
-                    key={loc.id}
-                    type="button"
-                    onClick={() => {
-                      playRetroBump(muted);
-                      loadLocation(loc.id);
-                    }}
-                    title={`${loc.title} — ${loc.relicName}`}
-                    className={`h-7 min-w-[26px] px-1 border-2 text-[10px] font-bold uppercase cursor-pointer ${
-                      active
-                        ? 'bg-[#007c2c] border-[#f8cc28] text-white'
-                        : hasRelic
-                        ? 'bg-[#1f3328] border-[#7dff8e] text-[#7dff8e]'
-                        : 'bg-[#141c2e] border-[#707c94] text-[#cfd8e8] hover:border-white'
-                    }`}
-                  >
-                    {loc.locationNumber}
-                    {hasRelic ? '★' : ''}
-                  </button>
-                );
-              })}
-            </div>
-
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1191,7 +1173,7 @@ export function RpgLocationModal({
               }}
               aria-label="Restart room"
               title="Restart room"
-              className="w-7 h-7 bg-[#182238] hover:bg-[#243454] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
+              className="w-8 h-8 bg-[#182238] hover:bg-[#243454] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -1200,7 +1182,7 @@ export function RpgLocationModal({
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute game sound' : 'Mute game sound'}
-              className="w-7 h-7 bg-[#182238] hover:bg-[#243454] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
+              className="w-8 h-8 bg-[#182238] hover:bg-[#243454] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
             >
               {muted ? <VolumeX className="w-3.5 h-3.5 text-[#ff8888]" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
@@ -1209,9 +1191,9 @@ export function RpgLocationModal({
               type="button"
               onClick={onClose}
               aria-label="Close RPG quest"
-              className="w-7 h-7 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
+              className="w-8 h-8 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -1223,13 +1205,29 @@ export function RpgLocationModal({
 
         {/* 16:9 Pixelated Top-Down RPG Canvas Viewport */}
         <div className="relative flex-1 min-h-0 w-full flex items-center justify-center bg-[#080d1a] overflow-hidden">
-          <canvas
-            ref={canvasRef}
-            width={RPG_W}
-            height={RPG_H}
-            style={{ imageRendering: 'pixelated' }}
-            className="block w-full h-full max-h-[calc(90vh-92px)] aspect-[16/9] object-contain"
-          />
+          <div className="relative aspect-[16/9] w-full max-h-[calc(90vh-92px)] max-w-[calc((90vh-92px)*16/9)]">
+            <canvas
+              ref={canvasRef}
+              width={RPG_W}
+              height={RPG_H}
+              style={{ imageRendering: 'pixelated' }}
+              className="block w-full h-full"
+            />
+
+            {/* Razor-sharp, unblurred floating DOM action prompt aligned directly above NPC / tablet / target */}
+            {floatingPrompt && !activeDialogue && !relicCardOpen && croaghQuizIdx === null && (
+              <div
+                className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full px-2 py-0.5 bg-[#000000]/92 border-2 border-[#f8cc28] text-[#fff6c4] text-[10px] sm:text-xs font-bold uppercase tracking-[0.06em] whitespace-nowrap"
+                style={{
+                  left: `${Math.max(12, Math.min(88, (floatingPrompt.x / RPG_W) * 100))}%`,
+                  top: `${Math.max(9, ((floatingPrompt.y - 6) / RPG_H) * 100)}%`,
+                  boxShadow: '2px 2px 0 #000000',
+                }}
+              >
+                {floatingPrompt.text}
+              </div>
+            )}
+          </div>
 
           {/* Surface Pro Touch-First D-Pad (Bottom-Left) */}
           {!relicCardOpen && croaghQuizIdx === null && (
@@ -1471,7 +1469,11 @@ export function RpgLocationModal({
                     type="button"
                     onClick={() => {
                       playRetroStart(muted);
-                      loadLocation(nextLoc.id);
+                      if (onSelectNextLocation) {
+                        onSelectNextLocation(nextLoc.id);
+                      } else {
+                        loadLocation(nextLoc.id);
+                      }
                     }}
                     className="min-h-[46px] px-5 bg-[#007c2c] hover:bg-[#009c38] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] cursor-pointer"
                   >

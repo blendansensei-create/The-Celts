@@ -22,6 +22,13 @@ import {
   drawExtendedNpc,
   drawExtendedRpgRoom,
 } from './rpgRendererExt';
+import {
+  drawAnimatedPixelWaves,
+  drawCobbleWall,
+  drawOvalShadow,
+  drawTorchlightPool,
+  fillTiledFloor,
+} from './pixelTextures';
 
 export type {
   CollectibleItem,
@@ -249,10 +256,8 @@ export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState)
   }
   ctx.globalAlpha = 1;
 
-  // Floating contextual "A" prompt right above nearby interactable / golden boulder / sliotar
-  if (s.nearbyPrompt) {
-    drawActionPrompt(ctx, s.nearbyPrompt.x, s.nearbyPrompt.y, s.nearbyPrompt.text, s.time);
-  }
+  // Floating contextual "A" prompt is rendered as a razor-sharp DOM plaque in RpgLocationModal
+  // (keeps "A: TALK" 100% crisp and unblurred at every DPI!)
 
   // Compact red retro Boss HP bar at top-center during boss fights
   if (s.locationId === 'causeway' && s.causewayActive && !s.ben.defeated) {
@@ -275,58 +280,53 @@ export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState)
 /* LOCATION 4 — NEWGRANGE (Passage Tomb & Winter Solstice Light Puzzle)      */
 /* ========================================================================= */
 function drawNewgrangeRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Deep ancient earth tomb surround
+  // Deep ancient earth tomb surround with subtle subterranean rock flecks
   ctx.fillStyle = '#0e0d12';
   ctx.fillRect(0, 0, RPG_W, RPG_H);
-
-  // Stone wall shell & cruciform inner chamber floor
-  const floorRects: Rect[] = [
-    { x: 188, y: 180, w: 104, h: 86 }, // South entrance corridor
-    { x: 96, y: 82, w: 288, h: 112 }, // Wide cruciform main chamber (west/center/east alcoves)
-    { x: 196, y: 38, w: 88, h: 52 }, // North inner altar alcove
-  ];
-
-  // Outer carved kerbstone border
-  ctx.fillStyle = '#47433c';
-  for (const r of floorRects) {
-    ctx.fillRect(r.x - 10, r.y - 10, r.w + 20, r.h + 20);
-  }
-  ctx.fillStyle = '#6b655c';
-  for (const r of floorRects) {
-    ctx.fillRect(r.x - 6, r.y - 6, r.w + 12, r.h + 12);
-  }
-
-  // Dark mossy flagstone chamber floor
-  ctx.fillStyle = '#262324';
-  for (const r of floorRects) {
-    ctx.fillRect(r.x, r.y, r.w, r.h);
-  }
-
-  // Subtle pixel flagstone grid & moss flecks
-  ctx.fillStyle = '#312d2e';
-  for (let y = 44; y < 260; y += 16) {
-    for (let x = 100; x < 380; x += 20) {
-      if (isInsideAny(x + 4, y + 4, floorRects)) {
-        ctx.fillRect(x + 1, y + 1, 17, 13);
-      }
+  ctx.fillStyle = '#19171e';
+  for (let y = 8; y < RPG_H; y += 22) {
+    for (let x = 10; x < RPG_W; x += 34) {
+      ctx.fillRect(x + ((y / 22) % 2) * 14, y, 6, 3);
     }
   }
 
-  // Flickering wall torches lighting the dark corridor & chamber
+  // Cruciform inner chamber floor rects
+  const floorRects: Rect[] = [
+    { x: 188, y: 180, w: 104, h: 86 }, // South entrance corridor
+    { x: 96, y: 82, w: 288, h: 112 }, // Wide cruciform main chamber
+    { x: 196, y: 38, w: 88, h: 52 }, // North inner altar alcove
+  ];
+
+  // Tiled cracked ancient stone tomb floor!
+  for (const r of floorRects) {
+    fillTiledFloor(ctx, 'tombFloor', r.x, r.y, r.w, r.h);
+  }
+
+  // Mossy carved tomb boundary walls with 6px bottom drop shadows!
+  for (const w of s.walls) {
+    if (w.x === 224 && w.y === 52) continue; // Inner altar drawn separately below
+    drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'tomb', w.y < 240);
+  }
+
+  // Flickering warm golden torchlight pools illuminating the cracked flagstones!
   const torches = [
-    [186, 200],
-    [290, 200],
-    [102, 86],
-    [372, 86],
-    [196, 46],
-    [280, 46],
+    [188, 200],
+    [288, 200],
+    [104, 88],
+    [372, 88],
+    [200, 48],
+    [276, 48],
   ];
   for (let i = 0; i < torches.length; i++) {
     const [tx, ty] = torches[i];
+    drawTorchlightPool(ctx, tx + 2, ty + 6, s.time, i + 1, 'warm');
+  }
+  for (let i = 0; i < torches.length; i++) {
+    const [tx, ty] = torches[i];
     const flick = Math.floor(s.time * 9 + i * 2) % 2;
-    ctx.fillStyle = 'rgba(248, 160, 40, 0.14)';
-    ctx.fillRect(tx - 16, ty - 14, 34, 34);
-    ctx.fillStyle = '#5c3c1e';
+    ctx.fillStyle = '#18100a';
+    ctx.fillRect(tx - 1, ty + 1, 6, 10);
+    ctx.fillStyle = '#6e4722';
     ctx.fillRect(tx, ty + 2, 4, 8);
     ctx.fillStyle = '#f87818';
     ctx.fillRect(tx - 1, ty - 4 - flick, 6, 6 + flick);
@@ -342,16 +342,18 @@ function drawNewgrangeRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   ctx.fillStyle = '#fff8c4';
   ctx.fillRect(236, 258, 8, 10);
 
-  // Inner Cruciform Solstice Altar (north center)
+  // Inner Cruciform Solstice Altar (north center) with 6px ground shadow
   const ax = 224;
   const ay = 52;
-  ctx.fillStyle = s.altarLit ? 'rgba(255, 224, 102, 0.34)' : 'rgba(255, 224, 102, 0.08)';
+  drawOvalShadow(ctx, ax + 16, ay + 25, 19, 5);
+  ctx.fillStyle = s.altarLit ? 'rgba(255, 224, 102, 0.34)' : 'rgba(255, 224, 102, 0.09)';
   ctx.fillRect(ax - 12, ay - 8, 56, 44);
-  ctx.fillStyle = '#1d1b1a';
+  ctx.fillStyle = '#141214';
   ctx.fillRect(ax, ay, 32, 24);
   ctx.fillStyle = s.altarLit ? '#f8cc28' : '#7a756c';
   ctx.fillRect(ax + 2, ay + 2, 28, 20);
-  ctx.fillStyle = s.altarLit ? '#fff9cc' : '#9c968b';
+  ctx.fillStyle = s.altarLit ? '#fff9cc' : '#a8a296';
+  ctx.fillRect(ax + 3, ay + 2, 26, 2);
   ctx.fillRect(ax + 6, ay + 6, 20, 12);
   // Carved triple-spiral motif on altar
   ctx.fillStyle = s.altarLit ? '#d97a16' : '#4a453e';
@@ -426,27 +428,12 @@ function drawNewgrangeRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 /* LOCATION 5 — GIANT'S CAUSEWAY (Boss Battle: Benandonner)                  */
 /* ========================================================================= */
 function drawCausewayRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Crashing animated Atlantic Ocean backdrop
-  ctx.fillStyle = '#145582';
-  ctx.fillRect(0, 0, RPG_W, RPG_H);
-  ctx.fillStyle = '#1e73a8';
-  const waveShift = Math.round(s.time * 22) % 24;
-  for (let y = 10; y < RPG_H; y += 22) {
-    for (let x = -24; x < RPG_W + 24; x += 24) {
-      ctx.fillRect(x + waveShift + ((y / 22) % 2) * 12, y, 12, 3);
-      ctx.fillStyle = '#dff7ff';
-      ctx.fillRect(x + waveShift + ((y / 22) % 2) * 12 + 2, y - 2, 6, 2);
-      ctx.fillStyle = '#1e73a8';
-    }
-  }
+  // Crashing animated 16-bit Atlantic Ocean waves
+  drawAnimatedPixelWaves(ctx, 0, 0, RPG_W, RPG_H, s.time);
 
-  // Northern Scottish/Antrim basalt cliff where Benandonner stands
-  ctx.fillStyle = '#2d3136';
-  ctx.fillRect(76, 0, 328, 62);
-  ctx.fillStyle = '#555b63';
-  ctx.fillRect(80, 0, 320, 56);
-  ctx.fillStyle = '#388a42';
-  ctx.fillRect(80, 0, 320, 14);
+  // Northern Scottish/Antrim basalt cliff where Benandonner stands (with 6px drop shadow into sea)
+  drawCobbleWall(ctx, 76, 0, 328, 60, 'mossy', true);
+  fillTiledFloor(ctx, 'cliffGrass', 80, 0, 320, 16);
 
   // Hexagonal grey pixel basalt column arena!
   const arenaX = 68;
@@ -555,7 +542,13 @@ function drawBenandonner(
   const bob = Math.floor(time * 5) % 2;
   const armLift = ben.throwAnim > 0 ? -10 : 0;
 
-  // Boots
+  // Grounded oval shadow under Benandonner
+  drawOvalShadow(ctx, 0, 18, 18, 5);
+
+  // Boots with dark outlines
+  ctx.fillStyle = '#12100e';
+  ctx.fillRect(-15, 13, 12, 8);
+  ctx.fillRect(3, 13, 12, 8);
   ctx.fillStyle = flash ? '#ffffff' : '#3a2210';
   ctx.fillRect(-14, 14, 10, 6);
   ctx.fillRect(4, 14, 10, 6);
@@ -601,50 +594,30 @@ function drawBenandonner(
 /* LOCATION 6 — NAVAN FORT / EMAIN MACHA (Boss Battle: Culann's Hound)       */
 /* ========================================================================= */
 function drawNavanRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Outer lush Ulster hill grass
-  ctx.fillStyle = '#25612c';
-  ctx.fillRect(0, 0, RPG_W, RPG_H);
+  // Outer lush Ulster hill forest grass
+  fillTiledFloor(ctx, 'forestGrass', 0, 0, RPG_W, RPG_H);
 
-  // Earthen ringfort embankment & timber palisade walls
-  ctx.fillStyle = '#4e351c';
-  ctx.fillRect(36, 22, 408, 228);
-  ctx.fillStyle = '#38873c';
-  ctx.fillRect(46, 32, 388, 208);
+  // Textured green Ulster ringfort meadow
+  fillTiledFloor(ctx, 'grass', 46, 32, 388, 208);
 
-  // Subtle earthen grass turf texture flecks
-  ctx.fillStyle = '#48a148';
-  for (let y = 44; y < 230; y += 26) {
-    for (let x = 60; x < 420; x += 36) {
-      ctx.fillRect(x + ((y / 26) % 2) * 14, y, 8, 2);
-      ctx.fillRect(x + ((y / 26) % 2) * 14 + 2, y - 2, 4, 2);
-    }
-  }
+  // Timber palisade boundary walls with 6px bottom drop shadows
+  drawCobbleWall(ctx, 36, 18, 408, 16, 'timber', true);
+  drawCobbleWall(ctx, 36, 32, 12, 210, 'timber', false);
+  drawCobbleWall(ctx, 432, 32, 12, 210, 'timber', false);
+  drawCobbleWall(ctx, 36, 238, 408, 16, 'timber', false);
 
-  // Inner royal earthen ring boundary (separating southern Bard yard from battle ring)
-  ctx.fillStyle = '#6e4c2a';
-  ctx.fillRect(46, 186, 160, 10);
-  ctx.fillRect(274, 186, 160, 10);
-  // Palisade post tops
-  for (let x = 44; x <= 432; x += 16) {
-    ctx.fillStyle = '#3b2410';
-    ctx.fillRect(x, 22, 10, 12);
-    ctx.fillStyle = '#8c5c2f';
-    ctx.fillRect(x + 2, 24, 6, 8);
-  }
+  // Inner earthen & mossy stone ring wall (separating southern Bard yard from battle ring)
+  drawCobbleWall(ctx, 46, 186, 160, 10, 'timber', true);
+  drawCobbleWall(ctx, 274, 186, 160, 10, 'timber', true);
   if (s.navanActive && s.hound.state !== 'calm') {
     // Glowing golden rune gate bars during boss fight
     ctx.fillStyle = '#f8cc28';
     ctx.fillRect(206, 188, 68, 4);
   }
 
-  // 4 Sturdy Carved Standing Stones inside the ring (bonk targets!)
+  // 4 Sturdy Carved Mossy Standing Stones inside the ring (bonk targets with 6px shadows!)
   for (const st of s.standingStones) {
-    ctx.fillStyle = '#1f2326';
-    ctx.fillRect(st.x, st.y, st.w, st.h);
-    ctx.fillStyle = '#7b8287';
-    ctx.fillRect(st.x + 2, st.y + 2, st.w - 4, st.h - 4);
-    ctx.fillStyle = '#a4acb2';
-    ctx.fillRect(st.x + 3, st.y + 2, st.w - 8, 4);
+    drawCobbleWall(ctx, st.x, st.y, st.w, st.h, 'mossy', true);
     // Tiny Ogham gold marks
     ctx.fillStyle = '#f8cc28';
     ctx.fillRect(st.x + 8, st.y + 8, 6, 2);
@@ -716,9 +689,8 @@ function drawCulannsHound(
   ctx.translate(x, y);
   ctx.scale(hound.facing, 1);
 
-  // Soft shadow
-  ctx.fillStyle = 'rgba(10, 18, 12, 0.45)';
-  ctx.fillRect(-18, 10, 36, 6);
+  // Soft oval shadow under Culann's Hound
+  drawOvalShadow(ctx, 0, 13, 20, 5);
 
   // Tail (wags happily when calm!)
   const wag = calm ? (Math.floor(time * 12) % 2 === 0 ? -4 : 3) : 0;
@@ -804,49 +776,23 @@ function drawCulannsHound(
 /* LOCATION 7 — DÚN AONGHASA (Clifftop Ringfort Maze & Warning Beacons)      */
 /* ========================================================================= */
 function drawDunRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
-  // Crashing Atlantic waves along the sheer western & southern Aran cliff drop
-  ctx.fillStyle = '#104973';
-  ctx.fillRect(0, 0, RPG_W, RPG_H);
+  // Crashing animated 16-bit Atlantic waves along the sheer western & southern Aran cliff drop
+  drawAnimatedPixelWaves(ctx, 0, 0, RPG_W, RPG_H, s.time);
 
-  const waveOff = Math.round(s.time * 24) % 24;
-  for (let y = 12; y < RPG_H; y += 20) {
-    for (let x = -24; x < RPG_W + 24; x += 24) {
-      ctx.fillStyle = '#257fb3';
-      ctx.fillRect(x + waveOff, y, 12, 3);
-      ctx.fillStyle = '#dff7ff';
-      ctx.fillRect(x + waveOff + 2, y - 2, 6, 2);
-    }
-  }
+  // Dramatic Aran limestone clifftop plateau with drop shadow into the Atlantic
+  drawCobbleWall(ctx, 28, 18, 434, 224, 'limestone', true);
+  // Textured windswept coastal grass courtyard
+  fillTiledFloor(ctx, 'cliffGrass', 42, 32, 406, 196);
 
-  // Dramatic Aran limestone clifftop plateau
-  ctx.fillStyle = '#43484d';
-  ctx.fillRect(28, 18, 434, 224);
-  ctx.fillStyle = '#737a80';
-  ctx.fillRect(34, 24, 422, 212);
-  // Grassy inner dry-stone courtyard turf
-  ctx.fillStyle = '#4f8c45';
-  ctx.fillRect(42, 32, 406, 196);
-
-  // Subtle limestone flagstone paths
-  ctx.fillStyle = '#8b9299';
-  for (let y = 40; y < 220; y += 28) {
-    for (let x = 54; x < 436; x += 34) {
-      ctx.fillRect(x, y, 14, 8);
-    }
-  }
-
-  // Outer dry-stone fort rim walls & jagged chevaux-de-frise maze pillars
+  // Outer dry-stone fort rim walls & jagged chevaux-de-frise maze pillars (with 6px drop shadows!)
   for (const w of s.walls) {
-    ctx.fillStyle = '#262a2e';
-    ctx.fillRect(w.x, w.y, w.w, w.h);
-    ctx.fillStyle = '#848b92';
-    ctx.fillRect(w.x + 2, w.y + 2, Math.max(0, w.w - 4), Math.max(0, w.h - 4));
-    ctx.fillStyle = '#b4bcc4';
-    ctx.fillRect(w.x + 3, w.y + 2, Math.max(0, w.w - 6), 3);
-    // Jagged chevaux-de-frise spike notches on interior maze barriers
+    drawCobbleWall(ctx, w.x, w.y, w.w, w.h, 'mossy', w.y < 220);
+    // Jagged chevaux-de-frise limestone defense spikes on interior maze barriers
     if (w.w <= 120 && w.h <= 120 && w.x > 40 && w.y > 30) {
       for (let sx = w.x + 4; sx < w.x + w.w - 6; sx += 12) {
-        ctx.fillStyle = '#d4dce3';
+        ctx.fillStyle = '#1d2226';
+        ctx.fillRect(sx - 1, w.y - 3, 6, 5);
+        ctx.fillStyle = '#dce4eb';
         ctx.fillRect(sx, w.y - 2, 4, 4);
       }
     }
@@ -903,15 +849,22 @@ function drawDunRoom(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
 function drawStoneTablet(ctx: CanvasRenderingContext2D, item: RpgInteractable, time: number) {
   const x = px(item.x);
   const y = px(item.y);
-  ctx.fillStyle = '#181a1c';
-  ctx.fillRect(x, y, item.w, item.h);
-  ctx.fillStyle = '#7c8280';
-  ctx.fillRect(x + 2, y + 2, item.w - 4, item.h - 4);
+  // Soft oval shadow beneath carved stone tablet
+  drawOvalShadow(ctx, x + item.w / 2, y + item.h + 1, item.w / 2 + 1, 4);
+  // Crisp dark outline & mossy stone face
+  ctx.fillStyle = '#121518';
+  ctx.fillRect(x - 1, y - 1, item.w + 2, item.h + 2);
+  ctx.fillStyle = '#6f7775';
+  ctx.fillRect(x + 1, y + 1, item.w - 2, item.h - 2);
   ctx.fillStyle = '#a4aba8';
-  ctx.fillRect(x + 3, y + 2, item.w - 6, 3);
+  ctx.fillRect(x + 2, y + 1, item.w - 4, 3);
+  ctx.fillStyle = '#4c5352';
+  ctx.fillRect(x + 1, y + item.h - 3, item.w - 2, 2);
   // Mossy top tuft
   ctx.fillStyle = '#38913d';
-  ctx.fillRect(x + 2, y + 1, 8, 3);
+  ctx.fillRect(x + 2, y, 8, 3);
+  ctx.fillStyle = '#5ec458';
+  ctx.fillRect(x + 3, y, 5, 1);
   // Glowing golden carved Ogham lines
   const gleam = Math.sin(time * 3.5 + x) > 0 ? '#ffe87c' : '#c9982c';
   ctx.fillStyle = gleam;
@@ -930,9 +883,8 @@ function drawNpc(ctx: CanvasRenderingContext2D, item: RpgInteractable, time: num
   const y = px(item.y);
   const bob = Math.floor(time * 2.5) % 2;
 
-  // Ground shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.fillRect(x + 2, y + item.h - 3, item.w - 4, 4);
+  // Soft oval ground shadow under NPC
+  drawOvalShadow(ctx, x + item.w / 2, y + item.h - 1, 8, 3);
 
   if (item.kind === 'bard') {
     // Pixel-art Bard Fergus with golden Celtic harp
@@ -1020,9 +972,8 @@ function drawPlayerAndSwing(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   const drawX = px(centerX - (SPRITE_W * scale) / 2);
   const drawY = px(footY - SPRITE_H * scale);
 
-  // Soft ground shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-  ctx.fillRect(px(centerX - 7), px(footY - 2), 14, 4);
+  // Soft oval ground shadow under our Celtic explorer
+  drawOvalShadow(ctx, centerX, footY - 1, 8, 3.5);
 
   let frame: GirlFrameName = 'idle0';
   if (p.moving) {
@@ -1066,30 +1017,7 @@ function drawPlayerAndSwing(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
   }
 }
 
-function drawActionPrompt(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  text: string,
-  time: number
-) {
-  const bob = Math.floor(Math.sin(time * 7) * 2);
-  const w = Math.max(44, text.length * 6 + 10);
-  const bx = px(Math.max(8, Math.min(RPG_W - w - 8, x - w / 2)));
-  const by = px(Math.max(8, y - 22 + bob));
 
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(bx, by, w, 14);
-  ctx.strokeStyle = '#f8cc28';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, 13);
-
-  ctx.fillStyle = '#fff5b8';
-  ctx.font = 'bold 8px "Courier New", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, bx + w / 2, by + 7.5);
-}
 
 function drawBossHpBar(
   ctx: CanvasRenderingContext2D,
@@ -1205,11 +1133,4 @@ function drawMinimap(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
     3,
     3
   );
-}
-
-function isInsideAny(x: number, y: number, rects: Rect[]) {
-  for (const r of rects) {
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
-  }
-  return false;
 }

@@ -56,7 +56,6 @@ const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 
 interface CelticDashModalProps {
   muted: boolean;
-  explorerBadgesCount: number;
   earnedRelicsCount: number;
   voyagerBadgeEarned: boolean;
   onToggleMute: () => void;
@@ -178,7 +177,6 @@ function PrizeIllustration({ prize }: { prize: RoulettePrize }) {
 
 export function CelticDashModal({
   muted,
-  explorerBadgesCount,
   earnedRelicsCount,
   voyagerBadgeEarned,
   onToggleMute,
@@ -1354,7 +1352,7 @@ export function CelticDashModal({
                       {earnedRelicsCount}/12 RELICS
                     </span>
                     <span className="text-[9px] font-bold uppercase text-[#9cc9e8]">
-                      {explorerBadgesCount}/7 BONUS BADGES
+                      ANCIENT ÉIRE SITES
                     </span>
                   </div>
 

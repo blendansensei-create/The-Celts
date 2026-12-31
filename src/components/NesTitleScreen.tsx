@@ -6,8 +6,8 @@ const CREST_IMAGE_SRC = assetUrl('src/assets/images/st_kierans_crest.png');
 
 interface NesTitleScreenProps {
   hasSavedProgress: boolean;
-  completedCount: number;
-  badgesCount: number;
+  relicsCount: number;
+  scotlandCompleted?: boolean;
   onStartOrContinue: () => void;
   onRequestReset: () => void;
 }
@@ -34,8 +34,8 @@ const PIXEL_STARS: Array<{ x: string; y: string; phase: number; bright: boolean 
 
 export function NesTitleScreen({
   hasSavedProgress,
-  completedCount,
-  badgesCount,
+  relicsCount,
+  scotlandCompleted,
   onStartOrContinue,
   onRequestReset,
 }: NesTitleScreenProps) {
@@ -203,16 +203,16 @@ export function NesTitleScreen({
             }}
           >
             <p className="text-[11px] sm:text-[13px] font-bold uppercase tracking-[0.04em] leading-relaxed text-[#fcfcfc] px-1">
-              VISIT ALL 5 MAIN CELTIC SITES. SOLVE PUZZLES &amp; QUIZZES TO UNLOCK CELTIC DASH.
+              EXPLORE ALL 12 ANCIENT CELTIC SITES ACROSS ÉIRE TO COLLECT ALL 12 RELICS!
               <br />
-              TAP THE BRONZE PINS TO COLLECT ALL 7 BONUS EXPLORER BADGES!
+              UNLOCK THE SECRET VOYAGE TO SCOTLAND AND THE CELTIC DASH FINALE!
             </p>
           </div>
 
           {/* Optional compact NES progress line if returning pupil */}
           {hasSavedProgress && (
             <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#ffe37d] tabular-nums">
-              SAVED: {completedCount}/5 STARS • {badgesCount}/7 BADGES
+              SAVED: {relicsCount}/12 RELICS{scotlandCompleted ? ' • VOYAGER OF DÁL RIATA ★' : ''}
             </p>
           )}
 
