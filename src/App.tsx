@@ -159,7 +159,7 @@ export default function App() {
     setMusicMuted(progress.soundMuted);
   }, [progress.soundMuted]);
 
-  // Automatically switch between the 4 looping retro Celtic chiptune tracks based on active screen
+  // Automatically switch between looping Celtic chiptune & dreamy ambient tracks based on active screen
   useEffect(() => {
     let nextTrack: MusicTrackId = 'title_overworld';
     if (showGrandCongrats) {
@@ -170,8 +170,23 @@ export default function App() {
       activeRpgLocation === 'rathcroghan'
     ) {
       nextTrack = 'boss';
-    } else if (activeRpgLocation !== null) {
-      nextTrack = 'exploration';
+    } else if (activeRpgLocation === 'roundhouse') {
+      nextTrack = 'cozy_fireside';
+    } else if (
+      activeRpgLocation === 'newgrange' ||
+      activeRpgLocation === 'druids_gate' ||
+      activeRpgLocation === 'hill_of_tara'
+    ) {
+      nextTrack = 'dreamy_ambient';
+    } else if (activeRpgLocation === 'navan' || activeRpgLocation === 'cashel') {
+      nextTrack = 'upbeat_puzzle';
+    } else if (
+      activeRpgLocation === 'dun' ||
+      activeRpgLocation === 'uisneach' ||
+      activeRpgLocation === 'grianan' ||
+      activeRpgLocation === 'croagh'
+    ) {
+      nextTrack = 'action_rock';
     } else {
       nextTrack = 'title_overworld';
     }
