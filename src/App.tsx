@@ -45,6 +45,15 @@ import {
   stopMusic,
   unlockMusicAudio,
 } from './utils/chiptuneEngine';
+import {
+  DIFFICULTY_CONFIGS,
+  DIFFICULTY_ORDER,
+  DifficultyLevel,
+  getDifficultyConfig,
+  isDifficultyLevel,
+} from './data/difficultyConfig';
+import { stopSpeech } from './utils/speechAccessibility';
+import { AutoReadToggleButton } from './components/AutoReadToggleButton';
 
 const STORAGE_KEY = 'ancient_eire_p4_progress_v1';
 
@@ -54,6 +63,8 @@ interface UnifiedProgress {
   soundMuted: boolean;
   scotlandCompleted: boolean;
   archDruidDefeated: boolean;
+  difficulty: DifficultyLevel;
+  autoRead: boolean;
 }
 
 const VALID_LOCATION_IDS = new Set<RpgLocationId>(UNIFIED_LOCATIONS.map((l) => l.id));
@@ -64,6 +75,8 @@ const DEFAULT_PROGRESS: UnifiedProgress = {
   soundMuted: false,
   scotlandCompleted: false,
   archDruidDefeated: false,
+  difficulty: 'medium',
+  autoRead: false,
 };
 
 function loadProgress(): UnifiedProgress {
@@ -84,6 +97,8 @@ function loadProgress(): UnifiedProgress {
       soundMuted: Boolean(parsed.soundMuted),
       scotlandCompleted: Boolean(parsed.scotlandCompleted),
       archDruidDefeated: Boolean(parsed.archDruidDefeated),
+      difficulty: isDifficultyLevel(parsed.difficulty) ? parsed.difficulty : 'medium',
+      autoRead: Boolean(parsed.autoRead),
     };
   } catch {
     return DEFAULT_PROGRESS;
@@ -298,7 +313,24 @@ export default function App() {
     });
   };
 
+  const handleChangeDifficulty = (nextDifficulty: DifficultyLevel) => {
+    playTap(progress.soundMuted);
+    setProgress((p) => ({ ...p, difficulty: nextDifficulty }));
+    const cfg = getDifficultyConfig(nextDifficulty);
+    showToast(`Difficulty: ${cfg.fullLabel} (${cfg.playerHearts} Hearts)`);
+  };
+
+  const toggleAutoRead = () => {
+    playTap(progress.soundMuted);
+    setProgress((p) => {
+      const next = !p.autoRead;
+      if (!next) stopSpeech();
+      return { ...p, autoRead: next };
+    });
+  };
+
   const handleResetProgress = () => {
+    stopSpeech();
     if (walkTimerRef.current !== null) {
       window.clearTimeout(walkTimerRef.current);
       walkTimerRef.current = null;
@@ -323,6 +355,8 @@ export default function App() {
       soundMuted: progress.soundMuted,
       scotlandCompleted: false,
       archDruidDefeated: false,
+      difficulty: progress.difficulty,
+      autoRead: progress.autoRead,
     };
     setProgress(reset);
     setTravelerPos(getUnifiedLocation('roundhouse').standAt);
@@ -578,7 +612,15 @@ export default function App() {
               </>
             )}
 
-            {/* Mobile / compact utility buttons */}
+            {/* Mobile / compact utility buttons (Auto-Read + Sound + Reset + Teachers) */}
+            <div className="lg:hidden">
+              <AutoReadToggleButton
+                autoRead={progress.autoRead}
+                onToggle={toggleAutoRead}
+                variant="parchment"
+                compact
+              />
+            </div>
             <button
               type="button"
               onClick={toggleSound}
@@ -614,6 +656,41 @@ export default function App() {
             >
               <BookOpen className="w-4 h-4" />
             </button>
+          </div>
+
+          {/* Compact Overworld Difficulty Switcher (adjust mid-game without losing relics!) */}
+          <div
+            className="hidden lg:grid grid-cols-3 gap-1 w-full pt-1.5"
+            role="radiogroup"
+            aria-label="Difficulty level"
+          >
+            {DIFFICULTY_ORDER.map((level) => {
+              const cfg = DIFFICULTY_CONFIGS[level];
+              const active = progress.difficulty === level;
+              const activeStyle =
+                level === 'easy'
+                  ? 'bg-[#215931] border-[#13381d] text-[#fff8dc]'
+                  : level === 'medium'
+                  ? 'bg-[#b57c24] border-[#6e470c] text-[#ffffff]'
+                  : 'bg-[#8f291d] border-[#54140d] text-[#ffffff]';
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  title={cfg.summary}
+                  onClick={() => handleChangeDifficulty(level)}
+                  className={`min-h-[30px] px-1.5 py-0.5 rounded-lg border-2 text-[11px] font-bold cursor-pointer transition-colors ${
+                    active
+                      ? activeStyle
+                      : 'bg-[#fff8e8] hover:bg-[#fff0cc] border-[#c9b286] text-[#4a371d]'
+                  }`}
+                >
+                  {cfg.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -750,13 +827,55 @@ export default function App() {
             )}
           </div>
 
-          {/* Desktop Bottom Utility Row: Sound · Teachers · RESET + subtle Now Playing line */}
+          {/* Compact Mobile Difficulty Switcher (only shown on smaller screens) */}
+          <div
+            className="flex lg:hidden items-center justify-between gap-1.5"
+            role="radiogroup"
+            aria-label="Difficulty level"
+          >
+            {DIFFICULTY_ORDER.map((level) => {
+              const cfg = DIFFICULTY_CONFIGS[level];
+              const active = progress.difficulty === level;
+              const activeStyle =
+                level === 'easy'
+                  ? 'bg-[#215931] border-[#13381d] text-[#fff8dc]'
+                  : level === 'medium'
+                  ? 'bg-[#b57c24] border-[#6e470c] text-[#ffffff]'
+                  : 'bg-[#8f291d] border-[#54140d] text-[#ffffff]';
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  title={cfg.summary}
+                  onClick={() => handleChangeDifficulty(level)}
+                  className={`flex-1 min-h-[28px] px-2 py-0.5 rounded-lg border-2 text-[10px] font-bold cursor-pointer transition-colors ${
+                    active
+                      ? activeStyle
+                      : 'bg-[#fff8e8] border-[#c9b286] text-[#4a371d]'
+                  }`}
+                >
+                  {cfg.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Desktop Bottom Utility Row: Auto-Read · Sound · Teachers · RESET + subtle Now Playing line */}
           <div className="hidden lg:flex flex-col gap-1.5 pt-1 border-t border-[#dfd0ad]">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-1.5 flex-wrap">
+              <AutoReadToggleButton
+                autoRead={progress.autoRead}
+                onToggle={toggleAutoRead}
+                variant="parchment"
+                compact
+              />
+
               <button
                 type="button"
                 onClick={toggleSound}
-                className="btn-chunky flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-xs font-bold text-[#2c2015] cursor-pointer"
+                className="btn-chunky flex items-center gap-1 min-h-[36px] px-2.5 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-xs font-bold text-[#2c2015] cursor-pointer"
               >
                 {progress.soundMuted ? (
                   <>
@@ -766,7 +885,7 @@ export default function App() {
                 ) : (
                   <>
                     <Volume2 className="w-4 h-4 text-[#2d6a3e]" />
-                    <span>Sound On</span>
+                    <span>Sound</span>
                   </>
                 )}
               </button>
@@ -777,10 +896,10 @@ export default function App() {
                   playTap(progress.soundMuted);
                   setShowTeacher(true);
                 }}
-                className="btn-chunky flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-xs font-bold text-[#2c2015] cursor-pointer"
+                className="btn-chunky flex items-center gap-1 min-h-[36px] px-2.5 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-xs font-bold text-[#2c2015] cursor-pointer"
               >
                 <BookOpen className="w-4 h-4 text-[#1f4f5e]" />
-                <span>Teachers</span>
+                <span>Info</span>
               </button>
 
               <button
@@ -791,7 +910,7 @@ export default function App() {
                 }}
                 aria-label="Reset progress"
                 title="Reset progress"
-                className="btn-chunky flex items-center justify-center gap-1 min-h-[38px] px-2.5 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-[11px] font-bold uppercase text-[#8f291d] cursor-pointer"
+                className="btn-chunky flex items-center justify-center gap-1 min-h-[36px] px-2 rounded-xl bg-[#fff8e8] border-2 border-[#c2ab7f] text-[10px] font-bold uppercase text-[#8f291d] cursor-pointer"
                 style={{ fontFamily: '"Courier New", Consolas, monospace' }}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -816,76 +935,109 @@ export default function App() {
           location={activeLookoutLocation}
           relicCollected={earnedRelics.includes(activeLookoutLocation.relicId)}
           muted={progress.soundMuted}
+          autoRead={progress.autoRead}
           onEnterQuest={() => {
+            stopSpeech();
             const targetId = activeLookoutLocation.id;
             setActiveLookoutId(null);
             setActiveRpgLocation(targetId);
           }}
-          onClose={() => setActiveLookoutId(null)}
+          onClose={() => {
+            stopSpeech();
+            setActiveLookoutId(null);
+          }}
         />
       )}
 
       {activeRpgLocation === 'roundhouse' && (
         <Roundhouse3DModal
+          difficulty={progress.difficulty}
           muted={progress.soundMuted}
+          autoRead={progress.autoRead}
           onToggleMute={toggleSound}
+          onToggleAutoRead={toggleAutoRead}
           onEarnRelic={handleEarnRelic}
           onSelectNextLocation={(nextId) => {
+            stopSpeech();
             const nextLoc = getUnifiedLocation(nextId);
             setActiveRpgLocation(null);
             setProgress((p) => ({ ...p, selectedLocationId: nextLoc.id }));
             setTravelerPos(nextLoc.standAt);
             setActiveLookoutId(nextLoc.id);
           }}
-          onClose={() => setActiveRpgLocation(null)}
+          onClose={() => {
+            stopSpeech();
+            setActiveRpgLocation(null);
+          }}
         />
       )}
 
       {activeRpgLocation === 'newgrange' && (
         <Newgrange3DModal
+          difficulty={progress.difficulty}
           muted={progress.soundMuted}
+          autoRead={progress.autoRead}
           onToggleMute={toggleSound}
+          onToggleAutoRead={toggleAutoRead}
           onEarnRelic={handleEarnRelic}
           onSelectNextLocation={(nextId) => {
+            stopSpeech();
             const nextLoc = getUnifiedLocation(nextId);
             setActiveRpgLocation(null);
             setProgress((p) => ({ ...p, selectedLocationId: nextLoc.id }));
             setTravelerPos(nextLoc.standAt);
             setActiveLookoutId(nextLoc.id);
           }}
-          onClose={() => setActiveRpgLocation(null)}
+          onClose={() => {
+            stopSpeech();
+            setActiveRpgLocation(null);
+          }}
         />
       )}
 
       {activeRpgLocation === 'rathcroghan' && (
         <Rathcroghan3DModal
+          difficulty={progress.difficulty}
           muted={progress.soundMuted}
+          autoRead={progress.autoRead}
           onToggleMute={toggleSound}
+          onToggleAutoRead={toggleAutoRead}
           onEarnRelic={handleEarnRelic}
           onSelectNextLocation={(nextId) => {
+            stopSpeech();
             const nextLoc = getUnifiedLocation(nextId);
             setActiveRpgLocation(null);
             setProgress((p) => ({ ...p, selectedLocationId: nextLoc.id }));
             setTravelerPos(nextLoc.standAt);
             setActiveLookoutId(nextLoc.id);
           }}
-          onClose={() => setActiveRpgLocation(null)}
+          onClose={() => {
+            stopSpeech();
+            setActiveRpgLocation(null);
+          }}
         />
       )}
 
       {activeRpgLocation === 'grianan' && (
         <Grianan3DModal
+          difficulty={progress.difficulty}
           muted={progress.soundMuted}
+          autoRead={progress.autoRead}
           onToggleMute={toggleSound}
+          onToggleAutoRead={toggleAutoRead}
           onEarnRelic={handleEarnRelic}
           onSelectNextLocation={(nextId) => {
+            stopSpeech();
             const nextLoc = getUnifiedLocation(nextId);
             setActiveRpgLocation(null);
             setProgress((p) => ({ ...p, selectedLocationId: nextLoc.id }));
             setTravelerPos(nextLoc.standAt);
             setActiveLookoutId(nextLoc.id);
           }}
-          onClose={() => setActiveRpgLocation(null)}
+          onClose={() => {
+            stopSpeech();
+            setActiveRpgLocation(null);
+          }}
         />
       )}
 
@@ -896,17 +1048,24 @@ export default function App() {
         activeRpgLocation !== 'grianan' && (
         <RpgLocationModal
           initialLocationId={activeRpgLocation}
+          difficulty={progress.difficulty}
           muted={progress.soundMuted}
+          autoRead={progress.autoRead}
           onToggleMute={toggleSound}
+          onToggleAutoRead={toggleAutoRead}
           onEarnRelic={handleEarnRelic}
           onSelectNextLocation={(nextId) => {
+            stopSpeech();
             const nextLoc = getUnifiedLocation(nextId);
             setActiveRpgLocation(null);
             setProgress((p) => ({ ...p, selectedLocationId: nextLoc.id }));
             setTravelerPos(nextLoc.standAt);
             setActiveLookoutId(nextLoc.id);
           }}
-          onClose={() => setActiveRpgLocation(null)}
+          onClose={() => {
+            stopSpeech();
+            setActiveRpgLocation(null);
+          }}
         />
       )}
 
@@ -935,6 +1094,10 @@ export default function App() {
           hasSavedProgress={hasSavedProgress}
           relicsCount={earnedRelics.length}
           scotlandCompleted={scotlandCompleted}
+          difficulty={progress.difficulty}
+          onChangeDifficulty={handleChangeDifficulty}
+          autoRead={progress.autoRead}
+          onToggleAutoRead={toggleAutoRead}
           onStartOrContinue={() => {
             playTap(progress.soundMuted);
             setShowTitle(false);
@@ -979,14 +1142,21 @@ export default function App() {
 
       {showArchDruid && (
         <ArchDruidBossModal
+          difficulty={progress.difficulty}
           muted={progress.soundMuted}
+          autoRead={progress.autoRead}
           onToggleMute={toggleSound}
+          onToggleAutoRead={toggleAutoRead}
           onVictory={() => {
+            stopSpeech();
             setProgress((p) => ({ ...p, archDruidDefeated: true }));
             setShowArchDruid(false);
             setShowGrandCongrats(true);
           }}
-          onClose={() => setShowArchDruid(false)}
+          onClose={() => {
+            stopSpeech();
+            setShowArchDruid(false);
+          }}
         />
       )}
 

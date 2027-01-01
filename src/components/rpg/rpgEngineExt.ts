@@ -243,12 +243,12 @@ export function createTaraGauntletSeed(): TaraGauntlet {
   };
 }
 
-/** Location 8 (Hill of Uisneach): 20-Second Timed Bealtaine Torch Relay state */
-export function createUisneachRelaySeed(): UisneachRelayState {
+/** Location 8 (Hill of Uisneach): Timed Bealtaine Torch Relay state */
+export function createUisneachRelaySeed(maxTime = 20.0): UisneachRelayState {
   return {
     relayActive: false,
-    relayTimer: 20.0,
-    maxTime: 20.0,
+    relayTimer: maxTime,
+    maxTime,
     firePitLit: false,
   };
 }
@@ -586,7 +586,9 @@ export function handleExtendedPreSwingAction(
           s.relicDrop = { x: 240, y: 178, spawned: true, collected: false };
           hooks.showNotice('GREAT BEALTAINE FIRE IGNITED! CLAIM THE BEALTAINE TORCH!');
         } else if (!wasActive) {
-          hooks.showNotice(`20s RELAY STARTED! ${b.province} LIT (1/4) — SPRINT TO ALL 4!`);
+          hooks.showNotice(
+            `${Math.round(relay.maxTime)}s RELAY STARTED! ${b.province} LIT (1/4) — SPRINT TO ALL 4!`
+          );
         } else {
           hooks.showNotice(`${b.province} LIT (${litCount}/4) — KEEP SPRINTING!`);
         }
@@ -596,7 +598,9 @@ export function handleExtendedPreSwingAction(
 
     if (Math.hypot(pcx - 240, pcy - 148) <= 38) {
       playRetroBump(hooks.muted);
-      hooks.showNotice('LIGHT ALL 4 PROVINCIAL BRAZIERS IN 20s TO IGNITE THE GREAT FIRE!');
+      hooks.showNotice(
+        `LIGHT ALL 4 PROVINCIAL BRAZIERS IN ${Math.round(s.uisneachRelay.maxTime)}s TO IGNITE THE GREAT FIRE!`
+      );
       return true;
     }
   }
@@ -684,7 +688,8 @@ export function stepExtendedLocation(
   pcx: number,
   pcy: number,
   hooks: ExtendedActionHooks,
-  extraTimers: { cashelCycleCount: number; spearId: number }
+  extraTimers: { cashelCycleCount: number; spearId: number },
+  hazardSpeedMult = 1.0
 ) {
   const p = s.player;
 
@@ -765,14 +770,15 @@ export function stepExtendedLocation(
           // Fire slow directional energy bolt along the cardinal axis toward the player
           const dx = pcx - sent.x;
           const dy = pcy - sent.y;
+          const boltSpeed = 108 * hazardSpeedMult;
           let bvx = 0;
-          let bvy = 108;
+          let bvy = boltSpeed;
           if (Math.abs(dx) > Math.abs(dy) && pcy < 136) {
-            bvx = dx >= 0 ? 108 : -108;
+            bvx = dx >= 0 ? boltSpeed : -boltSpeed;
             bvy = 0;
           } else {
             bvx = 0;
-            bvy = dy >= 0 ? 108 : -108;
+            bvy = dy >= 0 ? boltSpeed : -boltSpeed;
           }
           dg.bolts.push({
             x: sent.x,
@@ -784,7 +790,7 @@ export function stepExtendedLocation(
           playRetroBump(hooks.muted);
         }
       } else {
-        const nextX = sent.x + sent.vx * dt;
+        const nextX = sent.x + sent.vx * hazardSpeedMult * dt;
         const blockedByStone = dg.blocks.some((b) =>
           overlaps(nextX - 10, sent.y - 10, 20, 20, b.x, b.y, tile, tile)
         );
@@ -909,12 +915,13 @@ export function stepExtendedLocation(
             // Fire slow, clearly visible directional energy bolt toward player along cardinal axis
             const dx = pcx - sent.x;
             const dy = pcy - sent.y;
+            const boltSpeed = 104 * hazardSpeedMult;
             let bvx = 0;
             let bvy = 0;
             if (Math.abs(dx) > Math.abs(dy)) {
-              bvx = dx >= 0 ? 104 : -104;
+              bvx = dx >= 0 ? boltSpeed : -boltSpeed;
             } else {
-              bvy = dy >= 0 ? 104 : -104;
+              bvy = dy >= 0 ? boltSpeed : -boltSpeed;
             }
             tg.bolts.push({
               x: sent.x + (bvx !== 0 ? Math.sign(bvx) * 10 : 0),
@@ -926,7 +933,7 @@ export function stepExtendedLocation(
             playRetroBump(hooks.muted);
           }
         } else {
-          sent.x += sent.vx * dt;
+          sent.x += sent.vx * hazardSpeedMult * dt;
           if (sent.x < sent.minX) {
             sent.x = sent.minX;
             sent.vx = Math.abs(sent.vx);
@@ -996,8 +1003,8 @@ export function stepExtendedLocation(
     }
 
     for (const eg of s.emberGusts) {
-      eg.x += eg.vx * dt;
-      eg.y += eg.vy * dt;
+      eg.x += eg.vx * hazardSpeedMult * dt;
+      eg.y += eg.vy * hazardSpeedMult * dt;
       if (eg.x < eg.minX || eg.x > eg.maxX) {
         eg.vx = -eg.vx;
         eg.x = Math.max(eg.minX, Math.min(eg.maxX, eg.x));
@@ -1049,7 +1056,7 @@ export function stepExtendedLocation(
       const dx = pcx - g.x;
       const dy = pcy - g.y;
       const len = Math.max(1, Math.hypot(dx, dy));
-      const speed = g.shieldDownTimer > 0 ? 26 : 38;
+      const speed = (g.shieldDownTimer > 0 ? 26 : 38) * hazardSpeedMult;
       g.facing = dx >= 0 ? 1 : -1;
       g.x = Math.max(76, Math.min(404, g.x + (dx / len) * speed * dt));
       g.y = Math.max(58, Math.min(162, g.y + (dy / len) * speed * dt));
@@ -1067,7 +1074,7 @@ export function stepExtendedLocation(
         boar.stunTimer = Math.max(0, boar.stunTimer - dt);
         continue;
       }
-      boar.x += boar.vx * dt;
+      boar.x += boar.vx * hazardSpeedMult * dt;
       if (boar.x < boar.minX) {
         boar.x = boar.minX;
         boar.vx = Math.abs(boar.vx);
@@ -1087,7 +1094,7 @@ export function stepExtendedLocation(
       s.croaghGateProgress = Math.min(1, s.croaghGateProgress + dt * 1.5);
     }
     for (const rock of s.rollingRocks) {
-      rock.y += rock.vy * dt;
+      rock.y += rock.vy * hazardSpeedMult * dt;
       if (rock.y > 224) {
         hooks.spawnSmoke(rock.x, 224, '#b8b0a4', 5, 36);
         rock.y = 100;

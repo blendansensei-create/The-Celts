@@ -28,10 +28,16 @@ import {
 import { NowPlayingLabel } from './NowPlayingLabel';
 import { getLearningGate } from '../data/learningGateData';
 import { LearningDialogueBox } from './LearningDialogueBox';
+import { DifficultyLevel, getDifficultyConfig } from '../data/difficultyConfig';
+import { AutoReadToggleButton } from './AutoReadToggleButton';
+import { stopSpeech } from '../utils/speechAccessibility';
 
 interface Newgrange3DModalProps {
+  difficulty: DifficultyLevel;
   muted: boolean;
   onToggleMute: () => void;
+  autoRead: boolean;
+  onToggleAutoRead: () => void;
   onEarnRelic: (relicId: string, relicName: string) => void;
   onSelectNextLocation?: (nextId: RpgLocationId) => void;
   onClose: () => void;
@@ -40,12 +46,16 @@ interface Newgrange3DModalProps {
 const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 
 export function Newgrange3DModal({
+  difficulty,
   muted,
   onToggleMute,
+  autoRead,
+  onToggleAutoRead,
   onEarnRelic,
   onSelectNextLocation,
   onClose,
 }: Newgrange3DModalProps) {
+  const maxHearts = getDifficultyConfig(difficulty).playerHearts;
   const mountRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<Newgrange3DWorld | null>(null);
   const mutedRef = useRef(muted);
@@ -88,6 +98,12 @@ export function Newgrange3DModal({
   useEffect(() => {
     relicOpenRef.current = relicCardOpen;
   }, [relicCardOpen]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   const showNotice = useCallback((msg: string) => {
     setNoticeText(msg);
@@ -389,6 +405,7 @@ export function Newgrange3DModal({
   });
 
   const handleResetRoom = () => {
+    stopSpeech();
     playRetroBump(muted);
     worldRef.current?.resetPuzzle();
     briefingUnlockedRef.current = false;
@@ -422,12 +439,12 @@ export function Newgrange3DModal({
           boxShadow: '8px 8px 0 #000000',
         }}
       >
-        {/* Top Retro HUD Bar (3 Hearts, Location Name, Reset Room, Mute, Exit to Map) */}
+        {/* Top Retro HUD Bar (Hearts, Location Name, Reset Room, Auto-Read, Mute, Exit to Map) */}
         <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#000000] border-b-2 border-[#fcfcfc] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex items-center gap-1 shrink-0" aria-label="3 of 3 hearts">
-              {[0, 1, 2].map((i) => (
-                <Heart key={i} className="w-4 h-4 sm:w-5 sm:h-5 text-[#f0473a] fill-[#f0473a]" />
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0" aria-label={`${maxHearts} of ${maxHearts} hearts`}>
+              {Array.from({ length: maxHearts }, (_, i) => (
+                <Heart key={i} className="w-3.5 h-3.5 sm:w-4.5 sm:h-4.5 text-[#f0473a] fill-[#f0473a]" />
               ))}
             </div>
             <span className="text-[#5c6470] hidden sm:inline" aria-hidden="true">
@@ -453,6 +470,7 @@ export function Newgrange3DModal({
             </button>
 
             <NowPlayingLabel muted={muted} />
+            <AutoReadToggleButton autoRead={autoRead} onToggle={onToggleAutoRead} compact />
             <button
               type="button"
               onClick={onToggleMute}
@@ -464,7 +482,10 @@ export function Newgrange3DModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                stopSpeech();
+                onClose();
+              }}
               aria-label="Exit to map"
               title="Exit to map"
               className="w-8 h-8 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
@@ -651,6 +672,7 @@ export function Newgrange3DModal({
             <LearningDialogueBox
               dialogue={activeDialogue.dialogue}
               muted={muted}
+              autoRead={autoRead}
               requireUnlockCheck={
                 !briefingUnlocked && activeDialogue.targetId === learningGate.briefingTargetId
               }

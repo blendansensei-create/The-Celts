@@ -31,10 +31,16 @@ import { setMusicLowHealth } from '../utils/chiptuneEngine';
 import { NowPlayingLabel } from './NowPlayingLabel';
 import { getLearningGate } from '../data/learningGateData';
 import { LearningDialogueBox } from './LearningDialogueBox';
+import { DifficultyLevel, getDifficultyConfig } from '../data/difficultyConfig';
+import { AutoReadToggleButton } from './AutoReadToggleButton';
+import { stopSpeech } from '../utils/speechAccessibility';
 
 interface Roundhouse3DModalProps {
+  difficulty: DifficultyLevel;
   muted: boolean;
   onToggleMute: () => void;
+  autoRead: boolean;
+  onToggleAutoRead: () => void;
   onEarnRelic: (relicId: string, relicName: string) => void;
   onSelectNextLocation?: (nextId: RpgLocationId) => void;
   onClose: () => void;
@@ -49,12 +55,16 @@ const REQUIRED_ITEMS: Array<{ id: RoundhouseItemId; label: string }> = [
 ];
 
 export function Roundhouse3DModal({
+  difficulty,
   muted,
   onToggleMute,
+  autoRead,
+  onToggleAutoRead,
   onEarnRelic,
   onSelectNextLocation,
   onClose,
 }: Roundhouse3DModalProps) {
+  const maxHearts = getDifficultyConfig(difficulty).playerHearts;
   const mountRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<Roundhouse3DWorld | null>(null);
   const mutedRef = useRef(muted);
@@ -62,7 +72,7 @@ export function Roundhouse3DModal({
   const hurtTimerRef = useRef<number | null>(null);
   const forgeFlashTimerRef = useRef<number | null>(null);
 
-  const [hearts, setHearts] = useState(3);
+  const [hearts, setHearts] = useState(maxHearts);
   const [collectedIds, setCollectedIds] = useState<RoundhouseItemId[]>([]);
   const [forged, setForged] = useState(false);
   const [hurtFlash, setHurtFlash] = useState(false);
@@ -78,7 +88,7 @@ export function Roundhouse3DModal({
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const [padActive, setPadActive] = useState({ up: false, down: false, left: false, right: false, a: false });
 
-  const heartsRef = useRef(3);
+  const heartsRef = useRef(maxHearts);
   const briefingUnlockedRef = useRef(false);
   const dialogueOpenRef = useRef(false);
   const relicOpenRef = useRef(false);
@@ -132,13 +142,20 @@ export function Roundhouse3DModal({
     showNotice(learningGate.unlockCheck.successBanner);
   }, [learningGate.unlockCheck.successBanner, showNotice]);
 
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
   const performRoomReset = useCallback(
     (bannerMsg: string) => {
+      stopSpeech();
       worldRef.current?.resetRoom();
-      heartsRef.current = 3;
+      heartsRef.current = maxHearts;
       briefingUnlockedRef.current = false;
       setBriefingUnlocked(false);
-      setHearts(3);
+      setHearts(maxHearts);
       setCollectedIds([]);
       setForged(false);
       setActiveDialogue(null);
@@ -147,7 +164,7 @@ export function Roundhouse3DModal({
       setFocusedTarget(null);
       showNotice(bannerMsg);
     },
-    [showNotice]
+    [maxHearts, showNotice]
   );
 
   const handleActionPress = useCallback(() => {
@@ -478,7 +495,7 @@ export function Roundhouse3DModal({
 
   const handleManualReset = () => {
     playRetroBump(muted);
-    performRoomReset('RETURNED TO THE VILLAGE CLEARING — ALL 3 HEARTS RESTORED!');
+    performRoomReset(`RETURNED TO THE VILLAGE CLEARING — ALL ${maxHearts} HEARTS RESTORED!`);
   };
 
   const hasInteractiveFocus = Boolean(focusedTarget) && !activeDialogue && !relicCardOpen;
@@ -506,14 +523,14 @@ export function Roundhouse3DModal({
           boxShadow: '8px 8px 0 #000000',
         }}
       >
-        {/* Top Retro HUD Bar (Live 3 Hearts, Location Name, Reset Room, Mute, Exit to Map) */}
+        {/* Top Retro HUD Bar (Live Hearts, Location Name, Reset Room, Auto-Read, Mute, Exit to Map) */}
         <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#000000] border-b-2 border-[#fcfcfc] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex items-center gap-1 shrink-0" aria-label={`${hearts} of 3 hearts`}>
-              {[0, 1, 2].map((i) => (
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 shrink-0" aria-label={`${hearts} of ${maxHearts} hearts`}>
+              {Array.from({ length: maxHearts }, (_, i) => (
                 <Heart
                   key={i}
-                  className={`w-4 h-4 sm:w-5 sm:h-5 ${
+                  className={`w-3.5 h-3.5 sm:w-4.5 sm:h-4.5 ${
                     i < hearts
                       ? 'text-[#f0473a] fill-[#f0473a]'
                       : 'text-[#5b2824] fill-[#1a0b0a]'
@@ -544,6 +561,7 @@ export function Roundhouse3DModal({
             </button>
 
             <NowPlayingLabel muted={muted} />
+            <AutoReadToggleButton autoRead={autoRead} onToggle={onToggleAutoRead} compact />
             <button
               type="button"
               onClick={onToggleMute}
@@ -555,7 +573,10 @@ export function Roundhouse3DModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                stopSpeech();
+                onClose();
+              }}
               aria-label="Exit to map"
               title="Exit to map"
               className="w-8 h-8 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
@@ -775,6 +796,7 @@ export function Roundhouse3DModal({
             <LearningDialogueBox
               dialogue={activeDialogue.dialogue}
               muted={muted}
+              autoRead={autoRead}
               requireUnlockCheck={
                 !briefingUnlocked && activeDialogue.targetId === learningGate.briefingTargetId
               }

@@ -626,6 +626,9 @@ class ChiptuneSequencer {
 
   private currentTrack: MusicTrackId | null = null;
   private muted = false;
+  private speechDucked = false;
+  private readonly baseMasterGain = 0.72;
+  private readonly speechDuckFactor = 0.2;
   private lowHealthBoost = false;
   private unlocked = false;
 
@@ -635,6 +638,11 @@ class ChiptuneSequencer {
 
   private readonly lookaheadMs = 25;
   private readonly scheduleAheadSec = 0.14;
+
+  private getTargetMasterGain(): number {
+    if (this.muted) return 0;
+    return this.speechDucked ? this.baseMasterGain * this.speechDuckFactor : this.baseMasterGain;
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -646,7 +654,7 @@ class ChiptuneSequencer {
       this.ctx = new Ctx();
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.getTargetMasterGain(), this.ctx.currentTime);
       this.masterGain.connect(this.ctx.destination);
 
       this.distortionCurve = createOverdriveCurve(26);
@@ -767,7 +775,7 @@ class ChiptuneSequencer {
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, now, 0.02);
+      this.masterGain.gain.setTargetAtTime(this.getTargetMasterGain(), now, 0.02);
     }
     if (muted) {
       this.stopLoop();
@@ -778,6 +786,19 @@ class ChiptuneSequencer {
         ctx.resume().catch(() => {});
       }
       this.startLoop();
+    }
+  }
+
+  /** Smoothly lowers music master gain to ~20% while Read Aloud speech plays, then restores cleanly */
+  public setDucked(ducked: boolean): void {
+    if (this.speechDucked === ducked) return;
+    this.speechDucked = ducked;
+    if (this.ctx && this.masterGain && !this.muted) {
+      const now = this.ctx.currentTime;
+      const target = this.getTargetMasterGain();
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
+      this.masterGain.gain.linearRampToValueAtTime(target, now + (ducked ? 0.14 : 0.28));
     }
   }
 
@@ -1456,6 +1477,10 @@ export function setMusicTrack(track: MusicTrackId | null): void {
 
 export function setMusicMuted(muted: boolean): void {
   sequencer.setMuted(muted);
+}
+
+export function setMusicDucked(ducked: boolean): void {
+  sequencer.setDucked(ducked);
 }
 
 export function setMusicLowHealth(isLow: boolean): void {

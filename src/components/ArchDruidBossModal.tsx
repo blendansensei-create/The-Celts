@@ -13,10 +13,16 @@ import {
 } from '../utils/retroAudio';
 import { setMusicLowHealth } from '../utils/chiptuneEngine';
 import { NowPlayingLabel } from './NowPlayingLabel';
+import { DifficultyLevel, getDifficultyConfig } from '../data/difficultyConfig';
+import { speakText, stopSpeech } from '../utils/speechAccessibility';
+import { AutoReadToggleButton, ReadAloudButton } from './AutoReadToggleButton';
 
 interface ArchDruidBossModalProps {
+  difficulty: DifficultyLevel;
   muted: boolean;
+  autoRead: boolean;
   onToggleMute: () => void;
+  onToggleAutoRead: () => void;
   onVictory: () => void;
   onClose: () => void;
 }
@@ -56,7 +62,6 @@ interface StageAnimState {
 }
 
 const MAX_BOSS_HP = 6;
-const MAX_PLAYER_HEARTS = 3;
 const STAGE_W = 384;
 const STAGE_H = 148;
 const OPTION_KEYS = ['A', 'B', 'C', 'D'] as const;
@@ -377,15 +382,19 @@ function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState) {
 }
 
 export function ArchDruidBossModal({
+  difficulty,
   muted,
+  autoRead,
   onToggleMute,
+  onToggleAutoRead,
   onVictory,
   onClose,
 }: ArchDruidBossModalProps) {
+  const maxPlayerHearts = getDifficultyConfig(difficulty).playerHearts;
   const [deck, setDeck] = useState<ShuffledArchDruidQuestion[]>(() => buildShuffledArchDruidDeck());
   const [questionIdx, setQuestionIdx] = useState(0);
   const [bossHp, setBossHp] = useState(MAX_BOSS_HP);
-  const [hearts, setHearts] = useState(MAX_PLAYER_HEARTS);
+  const [hearts, setHearts] = useState(maxPlayerHearts);
   const [phase, setPhase] = useState<BattlePhase>('question');
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [battleLog, setBattleLog] = useState(
@@ -396,6 +405,12 @@ export function ArchDruidBossModal({
     setMusicLowHealth(hearts === 1);
     return () => setMusicLowHealth(false);
   }, [hearts]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -415,6 +430,20 @@ export function ArchDruidBossModal({
   });
 
   const currentQuestion = deck[questionIdx % deck.length];
+  const questionSpeechText = `${currentQuestion.question} Option A: ${currentQuestion.options[0]}. Option B: ${currentQuestion.options[1]}. Option C: ${currentQuestion.options[2]}. Option D: ${currentQuestion.options[3]}.`;
+  const factSpeechText = `Correct answer: ${currentQuestion.options[currentQuestion.correctIndex]}. ${currentQuestion.factExplanation}`;
+
+  useEffect(() => {
+    if (!autoRead) return;
+    if (phase === 'question') {
+      speakText(questionSpeechText);
+    } else if (phase === 'learn_fact' || phase === 'defeat') {
+      speakText(factSpeechText);
+    }
+    return () => {
+      stopSpeech();
+    };
+  }, [autoRead, factSpeechText, phase, questionIdx, questionSpeechText]);
 
   const spawnSparks = useCallback((x: number, y: number, color: string, count: number, speed = 82) => {
     const st = animRef.current;
@@ -486,6 +515,7 @@ export function ArchDruidBossModal({
   }, []);
 
   const advanceToNextQuestion = useCallback(() => {
+    stopSpeech();
     setSelectedIdx(null);
     setQuestionIdx((prev) => {
       const next = prev + 1;
@@ -500,12 +530,13 @@ export function ArchDruidBossModal({
   }, [deck.length]);
 
   const handleRetryBattle = useCallback(() => {
+    stopSpeech();
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     playRetroStart(muted);
     setDeck(buildShuffledArchDruidDeck());
     setQuestionIdx(0);
     setBossHp(MAX_BOSS_HP);
-    setHearts(MAX_PLAYER_HEARTS);
+    setHearts(maxPlayerHearts);
     setSelectedIdx(null);
     setPhase('question');
     setBattleLog('YOU RETURN TO THE SACRED CIRCLE! STRIKE THE ARCH-DRUID WITH YOUR KNOWLEDGE!');
@@ -513,11 +544,12 @@ export function ArchDruidBossModal({
     animRef.current.victoryBurst = 0;
     animRef.current.sparks = [];
     animRef.current.floatingDamage = null;
-  }, [muted]);
+  }, [maxPlayerHearts, muted]);
 
   const handleSelectOption = useCallback(
     (optIndex: number) => {
       if (phase !== 'question') return;
+      stopSpeech();
       setSelectedIdx(optIndex);
       const isCorrect = optIndex === currentQuestion.correctIndex;
 
@@ -635,13 +667,13 @@ export function ArchDruidBossModal({
           boxShadow: '0 0 36px rgba(248, 204, 40, 0.35), 10px 10px 0 #000000',
         }}
       >
-        {/* Top Retro 16-bit Battle HUD: Player 3 Hearts · Boss 6-HP Bar · Mute & Close */}
+        {/* Top Retro 16-bit Battle HUD: Dynamic Player Hearts · Boss 6-HP Bar · Auto-Read · Mute & Close */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 bg-[#000000] border-b-2 border-[#f8cc28] shrink-0">
-          {/* Player 3 Hearts */}
-          <div className="flex items-center gap-1.5 shrink-0" aria-label={`${hearts} of ${MAX_PLAYER_HEARTS} hearts remaining`}>
+          {/* Dynamic Player Hearts (5 Easy / 3 Medium / 2 Hard) */}
+          <div className="flex items-center gap-1.5 shrink-0" aria-label={`${hearts} of ${maxPlayerHearts} hearts remaining`}>
             <span className="text-[10px] font-bold uppercase text-[#9db6d6] hidden sm:inline">YOU</span>
             <div className="flex items-center gap-1">
-              {Array.from({ length: MAX_PLAYER_HEARTS }).map((_, i) => (
+              {Array.from({ length: maxPlayerHearts }).map((_, i) => (
                 <Heart
                   key={i}
                   className={`w-4 h-4 sm:w-5 sm:h-5 ${
@@ -651,7 +683,7 @@ export function ArchDruidBossModal({
               ))}
             </div>
             <span className="text-xs font-bold tabular-nums text-[#fcfcfc]">
-              {hearts}/{MAX_PLAYER_HEARTS}
+              {hearts}/{maxPlayerHearts}
             </span>
           </div>
 
@@ -695,9 +727,10 @@ export function ArchDruidBossModal({
             </div>
           </div>
 
-          {/* Audio Mute & Return to Map Controls */}
+          {/* Audio Auto-Read, Mute & Return to Map Controls */}
           <div className="flex items-center gap-1.5 shrink-0">
             <NowPlayingLabel muted={muted} />
+            <AutoReadToggleButton autoRead={autoRead} onToggle={onToggleAutoRead} compact />
             <button
               type="button"
               onClick={onToggleMute}
@@ -709,7 +742,10 @@ export function ArchDruidBossModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                stopSpeech();
+                onClose();
+              }}
               aria-label="Return to map"
               title="Return to map"
               className="w-9 h-9 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
@@ -750,6 +786,7 @@ export function ArchDruidBossModal({
               <button
                 type="button"
                 onClick={() => {
+                  stopSpeech();
                   playRetroStart(muted);
                   onVictory();
                 }}
@@ -764,9 +801,12 @@ export function ArchDruidBossModal({
                 OUT OF HEARTS! THE ARCH-DRUID PREVAILS FOR NOW
               </p>
               <div className="w-full max-w-[600px] px-4 py-3 bg-[#101e3b] border-2 border-[#6a84b0] text-left">
-                <p className="text-[11px] font-bold uppercase text-[#ffe875]">
-                  REMEMBER THIS FACT FOR NEXT TIME ({currentQuestion.locationLabel}):
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase text-[#ffe875]">
+                    REMEMBER THIS FACT FOR NEXT TIME ({currentQuestion.locationLabel}):
+                  </p>
+                  <ReadAloudButton text={factSpeechText} />
+                </div>
                 <p className="mt-1 text-xs sm:text-sm font-bold leading-relaxed text-[#fcfcfc]">
                   {currentQuestion.factExplanation}
                 </p>
@@ -782,7 +822,10 @@ export function ArchDruidBossModal({
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={() => {
+                    stopSpeech();
+                    onClose();
+                  }}
                   className="min-h-[48px] px-5 py-2 bg-[#1a2742] hover:bg-[#26385e] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs sm:text-sm font-bold uppercase tracking-[0.05em] cursor-pointer"
                 >
                   RETURN TO MAP
@@ -792,9 +835,12 @@ export function ArchDruidBossModal({
           ) : phase === 'learn_fact' ? (
             <div className="flex flex-col gap-3">
               <div className="px-4 py-3.5 bg-[#111f3d] border-2 border-[#f8cc28] text-left">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase text-[#ffe875]">
-                  <Shield className="w-4 h-4 shrink-0" />
-                  <span>ANCIENT LORE LESSON · {currentQuestion.locationLabel}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase text-[#ffe875]">
+                    <Shield className="w-4 h-4 shrink-0" />
+                    <span>ANCIENT LORE LESSON · {currentQuestion.locationLabel}</span>
+                  </div>
+                  <ReadAloudButton text={factSpeechText} />
                 </div>
                 <p className="mt-2 text-xs sm:text-sm font-bold text-[#7dff8e]">
                   CORRECT ANSWER: {currentQuestion.options[currentQuestion.correctIndex]}
@@ -818,15 +864,18 @@ export function ArchDruidBossModal({
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {/* Quiet unboxed metadata line */}
-              <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase text-[#9db6d6]">
+              {/* Quiet unboxed metadata line + explicit Read Aloud button */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase text-[#9db6d6]">
                 <span>
                   FINAL KNOWLEDGE TRIAL · {currentQuestion.locationLabel}
                 </span>
-                <span className="text-[#ffe875] flex items-center gap-1">
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>{bossHp} STRIKES LEFT</span>
-                </span>
+                <div className="flex items-center gap-2.5">
+                  <ReadAloudButton text={questionSpeechText} />
+                  <span className="text-[#ffe875] flex items-center gap-1">
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>{bossHp} STRIKES LEFT</span>
+                  </span>
+                </div>
               </div>
 
               <p className="text-sm sm:text-base font-bold leading-snug text-[#ffffff]">

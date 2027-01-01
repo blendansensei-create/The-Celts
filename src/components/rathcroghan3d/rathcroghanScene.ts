@@ -97,13 +97,18 @@ export interface Rathcroghan3DWorld {
   dispose: () => void;
 }
 
+export interface Rathcroghan3DOptions {
+  bossMaxHp?: number;
+  hazardSpeedMult?: number;
+}
+
 const EYE_HEIGHT = 1.62;
 const PLAYER_RADIUS = 0.35;
 const CAVERN_CZ = -4.2;
 const CAVERN_R = 11.4;
 const TUNNEL_HALF_W = 2.15;
 const SHIELD_DOWN_DURATION = 8.0;
-const BOSS_MAX_HP = 3;
+const DEFAULT_BOSS_MAX_HP = 6;
 
 const TABLET_DIALOGUES: Record<'medb' | 'samhain', RpgDialogue> = {
   medb: {
@@ -147,7 +152,13 @@ function getFloorHeight(z: number): number {
   return ((z - 7.0) / 8.2) * 1.85;
 }
 
-export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DWorld {
+export function createRathcroghan3DWorld(
+  container: HTMLElement,
+  options?: Rathcroghan3DOptions
+): Rathcroghan3DWorld {
+  const bossMaxHp = options?.bossMaxHp ?? DEFAULT_BOSS_MAX_HP;
+  const hazardSpeedMult = options?.hazardSpeedMult ?? 1.0;
+  const isEnragedHp = (hp: number) => hp <= Math.max(1, Math.floor(bossMaxHp / 3));
   const isSoftwareGl = detectSoftwareWebGL();
   const width = Math.max(320, container.clientWidth || 800);
   const height = Math.max(200, container.clientHeight || 480);
@@ -939,7 +950,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     bobPhase: 0.0,
   };
 
-  let bossHp = BOSS_MAX_HP;
+  let bossHp = bossMaxHp;
   let bossDefeated = false;
   let relicCollected = false;
   let shieldDownTimeLeft = 0;
@@ -1166,13 +1177,13 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     const dot = _camForward.dot(_toTarget);
 
     if (dist > 4.65 || (dot < 0.35 && dist > 2.5)) {
-      return { outcome: 'miss', remainingHp: bossHp, enragedPhase: bossHp === 1 };
+      return { outcome: 'miss', remainingHp: bossHp, enragedPhase: isEnragedHp(bossHp) };
     }
 
     if (shieldDownTimeLeft <= 0) {
       // Shield deflects the blow!
       spawnSmokeBurst(bossX, 1.6, bossZ, 5, 1.0);
-      return { outcome: 'blocked', remainingHp: bossHp, enragedPhase: bossHp === 1 };
+      return { outcome: 'blocked', remainingHp: bossHp, enragedPhase: isEnragedHp(bossHp) };
     }
 
     // Direct hit while shield is down!
@@ -1196,11 +1207,11 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     // Re-raise ward after landing a hit so each HP requires lighting the braziers cleanly
     shieldDownTimeLeft = 0;
     extinguishAllBraziers();
-    orbCooldown = bossHp === 1 ? 1.5 : 2.1;
+    orbCooldown = isEnragedHp(bossHp) ? 1.5 : 2.1;
     return {
       outcome: 'hit',
       remainingHp: bossHp,
-      enragedPhase: bossHp === 1,
+      enragedPhase: isEnragedHp(bossHp),
     };
   };
 
@@ -1212,7 +1223,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
   };
 
   const resetCavern = () => {
-    bossHp = BOSS_MAX_HP;
+    bossHp = bossMaxHp;
     bossDefeated = false;
     relicCollected = false;
     shieldDownTimeLeft = 0;
@@ -1325,8 +1336,8 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
         }
       }
 
-      const isFinalPhase = bossHp === 1;
-      const patrolSpeed = shieldDownTimeLeft > 0 ? 0.28 : isFinalPhase ? 1.18 : 0.72;
+      const isFinalPhase = isEnragedHp(bossHp);
+      const patrolSpeed = (shieldDownTimeLeft > 0 ? 0.28 : isFinalPhase ? 1.18 : 0.72) * hazardSpeedMult;
       bossPatrolAngle += dt * patrolSpeed;
 
       // Figure-8 / orbital patrol inside the 4 central pillars
@@ -1374,7 +1385,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
             const dx = player.x - bossX;
             const dz = player.z - bossZ;
             const len = Math.max(0.01, Math.hypot(dx, dz));
-            const orbSpeed = isFinalPhase ? 5.5 : 4.3;
+            const orbSpeed = (isFinalPhase ? 5.5 : 4.3) * hazardSpeedMult;
 
             const og = new THREE.Group();
             og.position.set(bossX, 1.48, bossZ);
@@ -1526,7 +1537,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
       return bossHp;
     },
     get bossMaxHp() {
-      return BOSS_MAX_HP;
+      return bossMaxHp;
     },
     get shieldDownTimeLeft() {
       return shieldDownTimeLeft;

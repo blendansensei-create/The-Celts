@@ -9,6 +9,8 @@ import {
   playRetroStart,
   playRetroTorc,
 } from '../utils/retroAudio';
+import { speakText, stopSpeech } from '../utils/speechAccessibility';
+import { ReadAloudButton } from './AutoReadToggleButton';
 
 const ANTI_SKIP_MS = 2000;
 const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
@@ -16,6 +18,8 @@ const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 interface LearningDialogueBoxProps {
   dialogue: RpgDialogue;
   muted: boolean;
+  /** When true, reads every dialogue page and 1-question check aloud automatically on open/page change */
+  autoRead?: boolean;
   /** True when this dialogue is the room's mandatory entrance briefing AND the trial is still locked */
   requireUnlockCheck: boolean;
   unlockCheck?: LearningGateUnlockQuestion;
@@ -34,6 +38,7 @@ interface LearningDialogueBoxProps {
 export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
   dialogue,
   muted,
+  autoRead = false,
   requireUnlockCheck,
   unlockCheck,
   onUnlockSuccess,
@@ -47,8 +52,16 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
   const [rereadNotice, setRereadNotice] = useState<string | null>(null);
   const [readCycleKey, setReadCycleKey] = useState(0);
 
+  // Stop speech cleanly whenever this dialogue unmounts
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
   // Reset state cleanly if a different dialogue opens
   useEffect(() => {
+    stopSpeech();
     setPage(0);
     setMode('reading');
     setRereadNotice(null);
@@ -78,6 +91,26 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
   const isLastPage = page >= dialogue.lines.length - 1;
   const currentLine = dialogue.lines[Math.min(page, dialogue.lines.length - 1)] ?? '';
 
+  const speechText =
+    mode === 'quiz' && unlockCheck
+      ? `${unlockCheck.question} Option 1: ${unlockCheck.options[0]}. Option 2: ${unlockCheck.options[1]}. Option 3: ${unlockCheck.options[2]}.`
+      : mode === 'unlocked' && unlockCheck
+      ? `Correct! ${unlockCheck.successBanner}`
+      : page === 0
+      ? `${rereadNotice ? `${rereadNotice} ` : ''}${dialogue.speaker}. ${currentLine}`
+      : currentLine;
+
+  // Automatically read aloud when Auto-Read is ON and page/mode changes
+  useEffect(() => {
+    if (!autoRead) return;
+    if (mode === 'reading' || mode === 'quiz') {
+      speakText(speechText);
+    }
+    return () => {
+      stopSpeech();
+    };
+  }, [autoRead, mode, page, readCycleKey, speechText]);
+
   // Subtle progressive character reveal during the first ~700ms of the 1.5s reading window
   const revealFraction = readReady ? 1 : Math.min(1, readProgress / 46);
   const visibleChars = Math.max(1, Math.ceil(currentLine.length * revealFraction));
@@ -88,6 +121,7 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
     if (!readReady) {
       return;
     }
+    stopSpeech();
     setRereadNotice(null);
     if (!isLastPage) {
       playRetroStart(muted);
@@ -104,12 +138,14 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
   const handlePickOption = useCallback(
     (idx: number) => {
       if (mode !== 'quiz' || !unlockCheck) return;
+      stopSpeech();
       if (idx === unlockCheck.correctIndex) {
         playRetroBeacon(muted);
         window.setTimeout(() => playRetroTorc(muted), 120);
         setMode('unlocked');
         onUnlockSuccess?.();
         window.setTimeout(() => {
+          stopSpeech();
           onClose();
         }, 1050);
       } else {
@@ -192,13 +228,16 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
           </span>
         </div>
 
-        <span className="text-[10px] font-bold uppercase text-[#9fb8d8] shrink-0">
-          {mode === 'quiz'
-            ? '1 QUESTION'
-            : mode === 'unlocked'
-            ? 'READY!'
-            : `PAGE ${page + 1}/${dialogue.lines.length}`}
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          {mode !== 'unlocked' && <ReadAloudButton text={speechText} />}
+          <span className="text-[10px] font-bold uppercase text-[#9fb8d8] shrink-0">
+            {mode === 'quiz'
+              ? '1 QUESTION'
+              : mode === 'unlocked'
+              ? 'READY!'
+              : `PAGE ${page + 1}/${dialogue.lines.length}`}
+          </span>
+        </div>
       </div>
 
       {/* Gentle re-read banner when the pupil picked a wrong unlock option */}

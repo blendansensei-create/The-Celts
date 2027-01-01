@@ -34,10 +34,16 @@ import { setMusicLowHealth } from '../utils/chiptuneEngine';
 import { NowPlayingLabel } from './NowPlayingLabel';
 import { getLearningGate } from '../data/learningGateData';
 import { LearningDialogueBox } from './LearningDialogueBox';
+import { DifficultyLevel, getDifficultyConfig } from '../data/difficultyConfig';
+import { AutoReadToggleButton } from './AutoReadToggleButton';
+import { stopSpeech } from '../utils/speechAccessibility';
 
 interface Rathcroghan3DModalProps {
+  difficulty: DifficultyLevel;
   muted: boolean;
   onToggleMute: () => void;
+  autoRead: boolean;
+  onToggleAutoRead: () => void;
   onEarnRelic: (relicId: string, relicName: string) => void;
   onSelectNextLocation?: (nextId: RpgLocationId) => void;
   onClose: () => void;
@@ -46,12 +52,20 @@ interface Rathcroghan3DModalProps {
 const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 
 export function Rathcroghan3DModal({
+  difficulty,
   muted,
   onToggleMute,
+  autoRead,
+  onToggleAutoRead,
   onEarnRelic,
   onSelectNextLocation,
   onClose,
 }: Rathcroghan3DModalProps) {
+  const diffConfig = getDifficultyConfig(difficulty);
+  const maxHearts = diffConfig.playerHearts;
+  const maxBossHp = diffConfig.bossHp;
+  const enragedThreshold = Math.max(1, Math.floor(maxBossHp / 3));
+
   const mountRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<Rathcroghan3DWorld | null>(null);
   const mutedRef = useRef(muted);
@@ -60,11 +74,11 @@ export function Rathcroghan3DModal({
   const swingTimerRef = useRef<number | null>(null);
   const resetTimerRef = useRef<number | null>(null);
 
-  const [hearts, setHearts] = useState(3);
+  const [hearts, setHearts] = useState(maxHearts);
   const [invulnActive, setInvulnActive] = useState(false);
   const [hurtFlash, setHurtFlash] = useState(false);
   const [staffSwinging, setStaffSwinging] = useState(false);
-  const [bossHp, setBossHp] = useState(3);
+  const [bossHp, setBossHp] = useState(maxBossHp);
   const [bossDefeated, setBossDefeated] = useState(false);
   const [inCavern, setInCavern] = useState(false);
   const [braziersLit, setBraziersLit] = useState<[boolean, boolean, boolean]>([false, false, false]);
@@ -77,7 +91,7 @@ export function Rathcroghan3DModal({
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const [padActive, setPadActive] = useState({ up: false, down: false, left: false, right: false, a: false });
 
-  const heartsRef = useRef(3);
+  const heartsRef = useRef(maxHearts);
   const invulnUntilRef = useRef(0);
   const briefingUnlockedRef = useRef(false);
   const dialogueOpenRef = useRef(false);
@@ -132,17 +146,24 @@ export function Rathcroghan3DModal({
     showNotice(learningGate.unlockCheck.successBanner, 3800);
   }, [learningGate.unlockCheck.successBanner, showNotice]);
 
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
   const performCavernReset = useCallback(
     (bannerMsg: string) => {
+      stopSpeech();
       worldRef.current?.resetCavern();
-      heartsRef.current = 3;
+      heartsRef.current = maxHearts;
       invulnUntilRef.current = 0;
       briefingUnlockedRef.current = false;
       setBriefingUnlocked(false);
-      setHearts(3);
+      setHearts(maxHearts);
       setInvulnActive(false);
       setHurtFlash(false);
-      setBossHp(3);
+      setBossHp(maxBossHp);
       setBossDefeated(false);
       setInCavern(false);
       setBraziersLit([false, false, false]);
@@ -153,7 +174,7 @@ export function Rathcroghan3DModal({
       setFocusedTarget(null);
       showNotice(bannerMsg, 3400);
     },
-    [showNotice]
+    [maxBossHp, maxHearts, showNotice]
   );
 
   const triggerStaffSwipeVisual = useCallback(() => {
@@ -235,7 +256,7 @@ export function Rathcroghan3DModal({
         setBraziersLit(world.braziersLit);
         showNotice(
           res.enragedPhase
-            ? 'DIRECT HIT! 1 HP LEFT — GUARDIAN SPEEDS UP! LIGHT ALL 3 BRAZIERS FOR THE FINAL BLOW!'
+            ? `DIRECT HIT! ${res.remainingHp} HP LEFT — GUARDIAN SPEEDS UP! LIGHT ALL 3 BRAZIERS FOR THE FINAL BLOW!`
             : `DIRECT HIT! ${res.remainingHp} HP LEFT — SHIELD REFORMED! RE-LIGHT ALL 3 RUNE BRAZIERS!`,
           3400
         );
@@ -295,7 +316,10 @@ export function Rathcroghan3DModal({
     const mountEl = mountRef.current;
     if (!mountEl) return;
 
-    const world = createRathcroghan3DWorld(mountEl);
+    const world = createRathcroghan3DWorld(mountEl, {
+      bossMaxHp: maxBossHp,
+      hazardSpeedMult: diffConfig.hazardSpeedMult,
+    });
     worldRef.current = world;
 
     let frameId = 0;
@@ -478,7 +502,7 @@ export function Rathcroghan3DModal({
       world.dispose();
       worldRef.current = null;
     };
-  }, [performCavernReset, showNotice]);
+  }, [diffConfig.hazardSpeedMult, maxBossHp, performCavernReset, showNotice]);
 
   // Touch-drag & mouse-drag anywhere on the 3D viewport to look around smoothly
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -542,7 +566,7 @@ export function Rathcroghan3DModal({
 
   const handleManualReset = () => {
     playRetroBump(muted);
-    performCavernReset('RETURNED TO THE HILLSIDE CLEFT — ALL 3 HEARTS RESTORED!');
+    performCavernReset(`RETURNED TO THE HILLSIDE CLEFT — ALL ${maxHearts} HEARTS RESTORED!`);
   };
 
   const hasInteractiveFocus = Boolean(focusedTarget) && !activeDialogue && !relicCardOpen;
@@ -575,17 +599,17 @@ export function Rathcroghan3DModal({
           boxShadow: '8px 8px 0 #000000',
         }}
       >
-        {/* Top Retro HUD Bar (Live 3 Hearts with i-frame blink, Location Name, Reset, Mute, Exit) */}
+        {/* Top Retro HUD Bar (Live Hearts with i-frame blink, Location Name, Reset, Auto-Read, Mute, Exit) */}
         <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#000000] border-b-2 border-[#fcfcfc] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <div
-              className={`flex items-center gap-1 shrink-0 ${invulnActive ? 'animate-pulse opacity-65' : ''}`}
-              aria-label={`${hearts} of 3 hearts`}
+              className={`flex items-center gap-0.5 sm:gap-1 shrink-0 ${invulnActive ? 'animate-pulse opacity-65' : ''}`}
+              aria-label={`${hearts} of ${maxHearts} hearts`}
             >
-              {[0, 1, 2].map((i) => (
+              {Array.from({ length: maxHearts }, (_, i) => (
                 <Heart
                   key={i}
-                  className={`w-4 h-4 sm:w-5 sm:h-5 ${
+                  className={`w-3.5 h-3.5 sm:w-4.5 sm:h-4.5 ${
                     i < hearts
                       ? 'text-[#f0473a] fill-[#f0473a]'
                       : 'text-[#5b2824] fill-[#1a0b0a]'
@@ -616,6 +640,7 @@ export function Rathcroghan3DModal({
             </button>
 
             <NowPlayingLabel muted={muted} />
+            <AutoReadToggleButton autoRead={autoRead} onToggle={onToggleAutoRead} compact />
             <button
               type="button"
               onClick={onToggleMute}
@@ -627,7 +652,10 @@ export function Rathcroghan3DModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                stopSpeech();
+                onClose();
+              }}
               aria-label="Exit to map"
               title="Exit to map"
               className="w-8 h-8 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
@@ -695,15 +723,22 @@ export function Rathcroghan3DModal({
                 style={{ boxShadow: '4px 4px 0 #000000' }}
               >
                 <div className="w-full flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.06em]">
-                  <span className={bossHp === 1 ? 'text-[#ff7a96]' : 'text-[#f8cc28]'}>
-                    {bossHp === 1 ? 'OTHERWORLD GUARDIAN · FINAL PHASE!' : 'OTHERWORLD GUARDIAN'}
+                  <span className={bossHp <= enragedThreshold ? 'text-[#ff7a96]' : 'text-[#f8cc28]'}>
+                    {bossHp <= enragedThreshold
+                      ? 'OTHERWORLD GUARDIAN · FINAL PHASE!'
+                      : 'OTHERWORLD GUARDIAN'}
                   </span>
-                  <span className="text-[#fcfcfc]">{bossHp}/3</span>
+                  <span className="text-[#fcfcfc]">
+                    {bossHp}/{maxBossHp}
+                  </span>
                 </div>
 
-                {/* 3 Crisp Red Retro HP Segments */}
-                <div className="w-full grid grid-cols-3 gap-1 h-3">
-                  {[0, 1, 2].map((i) => (
+                {/* Crisp Red Retro HP Segments (scaled by difficulty: 4 / 6 / 8) */}
+                <div
+                  className="w-full grid gap-1 h-3"
+                  style={{ gridTemplateColumns: `repeat(${maxBossHp}, minmax(0, 1fr))` }}
+                >
+                  {Array.from({ length: maxBossHp }, (_, i) => (
                     <div
                       key={i}
                       className={`border border-[#fcfcfc]/70 ${
@@ -923,6 +958,7 @@ export function Rathcroghan3DModal({
             <LearningDialogueBox
               dialogue={activeDialogue.dialogue}
               muted={muted}
+              autoRead={autoRead}
               requireUnlockCheck={
                 !briefingUnlocked && activeDialogue.targetId === learningGate.briefingTargetId
               }

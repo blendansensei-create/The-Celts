@@ -445,7 +445,7 @@ export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState)
   // Crisp Hi-DPI retro red Boss HP bar at top-center during boss fights
   if (s.locationId === 'causeway' && !s.ben.defeated) {
     const label =
-      s.ben.hp <= 3
+      s.ben.hp <= Math.ceil(s.ben.maxHp / 2)
         ? 'BENANDONNER · PHASE 2!'
         : s.ben.state === 'stunned'
         ? 'BENANDONNER (STUNNED — STRIKE!)'
@@ -899,7 +899,7 @@ function drawBenandonner(
   // Broad tartan tunic torso
   ctx.fillStyle = hitFlash ? '#ffffff' : '#181410';
   ctx.fillRect(-18, -8 + bob, 36, 24);
-  ctx.fillStyle = tintMain ?? (ben.hp <= 3 ? '#b02418' : '#8c281c');
+  ctx.fillStyle = tintMain ?? (ben.hp <= Math.ceil(ben.maxHp / 2) ? '#b02418' : '#8c281c');
   ctx.fillRect(-16, -6 + bob, 32, 20);
   ctx.fillStyle = tintMain ?? '#1d6e35';
   ctx.fillRect(-16, 0 + bob, 32, 4);
@@ -953,7 +953,7 @@ function drawBenandonner(
   ctx.fillRect(-17, -28 + bob, 5, 4);
   ctx.fillRect(12, -28 + bob, 5, 4);
   // Fierce retro eyes
-  ctx.fillStyle = clubStuck ? '#ffe047' : ben.hp <= 3 ? '#ff3b30' : '#12100e';
+  ctx.fillStyle = clubStuck ? '#ffe047' : ben.hp <= Math.ceil(ben.maxHp / 2) ? '#ff3b30' : '#12100e';
   ctx.fillRect(-6, -18 + bob, 3, 3);
   ctx.fillRect(3, -18 + bob, 3, 3);
   // Big ginger beard

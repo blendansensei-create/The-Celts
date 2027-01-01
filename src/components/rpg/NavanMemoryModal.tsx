@@ -10,6 +10,7 @@ import {
 
 interface NavanMemoryModalProps {
   muted: boolean;
+  maxWrongGuesses?: number;
   onSolved: () => void;
   onClose: () => void;
 }
@@ -35,7 +36,7 @@ interface MemoryCard {
   matched: boolean;
 }
 
-const MAX_WRONG_GUESSES = 5;
+const DEFAULT_MAX_WRONG_GUESSES = 5;
 
 const CELTIC_SYMBOLS: CelticSymbolDef[] = [
   { id: 'gold_torc', name: 'GOLD TORC', accent: '#f8cc28' },
@@ -181,7 +182,12 @@ function CelticCardIcon({ symbolId }: { symbolId: CelticSymbolId }) {
   );
 }
 
-export function NavanMemoryModal({ muted, onSolved, onClose }: NavanMemoryModalProps) {
+export function NavanMemoryModal({
+  muted,
+  maxWrongGuesses = DEFAULT_MAX_WRONG_GUESSES,
+  onSolved,
+  onClose,
+}: NavanMemoryModalProps) {
   const [shuffleCount, setShuffleCount] = useState(0);
   const [cards, setCards] = useState<MemoryCard[]>(() => createShuffledDeck(0));
   const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
@@ -262,11 +268,11 @@ export function NavanMemoryModal({ muted, onSolved, onClose }: NavanMemoryModalP
         setMismatchIndices([firstIdx, secondIdx]);
         setLocked(true);
 
-        if (nextWrong >= MAX_WRONG_GUESSES) {
+        if (nextWrong >= maxWrongGuesses) {
           playRetroHurt(muted);
-          setBanner('5 WRONG GUESSES REACHED! RESHUFFLING THE MEMORY ALTAR...');
+          setBanner(`${maxWrongGuesses} WRONG GUESSES REACHED! RESHUFFLING THE MEMORY ALTAR...`);
           timerRef.current = window.setTimeout(() => {
-            reshuffleGame('CARDS RESHUFFLED — TRY AGAIN! (5 GUESSES RESTORED)');
+            reshuffleGame(`CARDS RESHUFFLED — TRY AGAIN! (${maxWrongGuesses} GUESSES RESTORED)`);
           }, 1050);
         } else {
           playRetroBump(muted);
@@ -286,7 +292,7 @@ export function NavanMemoryModal({ muted, onSolved, onClose }: NavanMemoryModalP
   };
 
   const pairsMatched = cards.filter((c) => c.matched).length / 2;
-  const guessesLeft = Math.max(0, MAX_WRONG_GUESSES - wrongGuesses);
+  const guessesLeft = Math.max(0, maxWrongGuesses - wrongGuesses);
 
   return (
     <div
@@ -347,10 +353,10 @@ export function NavanMemoryModal({ muted, onSolved, onClose }: NavanMemoryModalP
           <span className="text-[#7dff8e]">PAIRS MATCHED: {pairsMatched} / 6</span>
           <div className="flex items-center gap-2">
             <span className={guessesLeft <= 1 ? 'text-[#ff7a7a]' : 'text-[#ffe875]'}>
-              WRONG GUESSES LEFT: {guessesLeft} / {MAX_WRONG_GUESSES}
+              WRONG GUESSES LEFT: {guessesLeft} / {maxWrongGuesses}
             </span>
             <div className="flex items-center gap-1" aria-hidden="true">
-              {[0, 1, 2, 3, 4].map((i) => (
+              {Array.from({ length: maxWrongGuesses }, (_, i) => (
                 <span
                   key={i}
                   className={`inline-block w-2.5 h-2.5 border ${
@@ -434,7 +440,7 @@ export function NavanMemoryModal({ muted, onSolved, onClose }: NavanMemoryModalP
           </div>
 
           <p className="mt-3 text-center text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] text-[#b8dcff]">
-            TAP TWO CARDS TO MATCH ALL 6 CELTIC ARTEFACTS · 5 WRONG GUESSES RESHUFFLES THE DECK!
+            TAP TWO CARDS TO MATCH ALL 6 CELTIC ARTEFACTS · {maxWrongGuesses} WRONG GUESSES RESHUFFLES THE DECK!
           </p>
         </div>
       </div>

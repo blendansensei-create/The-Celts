@@ -35,10 +35,16 @@ import { setMusicLowHealth } from '../utils/chiptuneEngine';
 import { NowPlayingLabel } from './NowPlayingLabel';
 import { getLearningGate } from '../data/learningGateData';
 import { LearningDialogueBox } from './LearningDialogueBox';
+import { DifficultyLevel, getDifficultyConfig } from '../data/difficultyConfig';
+import { AutoReadToggleButton } from './AutoReadToggleButton';
+import { stopSpeech } from '../utils/speechAccessibility';
 
 interface Grianan3DModalProps {
+  difficulty: DifficultyLevel;
   muted: boolean;
   onToggleMute: () => void;
+  autoRead: boolean;
+  onToggleAutoRead: () => void;
   onEarnRelic: (relicId: string, relicName: string) => void;
   onSelectNextLocation?: (nextId: RpgLocationId) => void;
   onClose: () => void;
@@ -47,12 +53,18 @@ interface Grianan3DModalProps {
 const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 
 export function Grianan3DModal({
+  difficulty,
   muted,
   onToggleMute,
+  autoRead,
+  onToggleAutoRead,
   onEarnRelic,
   onSelectNextLocation,
   onClose,
 }: Grianan3DModalProps) {
+  const diffConfig = getDifficultyConfig(difficulty);
+  const maxHearts = diffConfig.playerHearts;
+
   const mountRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<Grianan3DWorld | null>(null);
   const mutedRef = useRef(muted);
@@ -62,7 +74,7 @@ export function Grianan3DModal({
   const burstTimerRef = useRef<number | null>(null);
   const resetTimerRef = useRef<number | null>(null);
 
-  const [hearts, setHearts] = useState(3);
+  const [hearts, setHearts] = useState(maxHearts);
   const [invulnActive, setInvulnActive] = useState(false);
   const [hurtFlash, setHurtFlash] = useState(false);
   const [goldFlash, setGoldFlash] = useState(false);
@@ -78,7 +90,7 @@ export function Grianan3DModal({
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const [padActive, setPadActive] = useState({ up: false, down: false, left: false, right: false, a: false });
 
-  const heartsRef = useRef(3);
+  const heartsRef = useRef(maxHearts);
   const invulnUntilRef = useRef(0);
   const briefingUnlockedRef = useRef(false);
   const dialogueOpenRef = useRef(false);
@@ -133,14 +145,21 @@ export function Grianan3DModal({
     showNotice(learningGate.unlockCheck.successBanner, 3800);
   }, [learningGate.unlockCheck.successBanner, showNotice]);
 
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
   const performFortReset = useCallback(
     (bannerMsg: string) => {
+      stopSpeech();
       worldRef.current?.resetFort();
-      heartsRef.current = 3;
+      heartsRef.current = maxHearts;
       invulnUntilRef.current = 0;
       briefingUnlockedRef.current = false;
       setBriefingUnlocked(false);
-      setHearts(3);
+      setHearts(maxHearts);
       setInvulnActive(false);
       setHurtFlash(false);
       setKeystoneCount(0);
@@ -152,7 +171,7 @@ export function Grianan3DModal({
       setFocusedTarget(null);
       showNotice(bannerMsg, 3400);
     },
-    [showNotice]
+    [maxHearts, showNotice]
   );
 
   const triggerStaffSwipeVisual = useCallback(() => {
@@ -282,7 +301,9 @@ export function Grianan3DModal({
     const mountEl = mountRef.current;
     if (!mountEl) return;
 
-    const world = createGrianan3DWorld(mountEl);
+    const world = createGrianan3DWorld(mountEl, {
+      hazardSpeedMult: diffConfig.hazardSpeedMult,
+    });
     worldRef.current = world;
 
     let frameId = 0;
@@ -469,7 +490,7 @@ export function Grianan3DModal({
       world.dispose();
       worldRef.current = null;
     };
-  }, [performFortReset, showNotice]);
+  }, [diffConfig.hazardSpeedMult, performFortReset, showNotice]);
 
   // Touch-drag & mouse-drag anywhere on the 3D viewport to look around smoothly
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -533,7 +554,7 @@ export function Grianan3DModal({
 
   const handleManualReset = () => {
     playRetroBump(muted);
-    performFortReset('RETURNED TO THE DONEGAL HILLTOP ENTRANCE — ALL 3 HEARTS RESTORED!');
+    performFortReset(`RETURNED TO THE DONEGAL HILLTOP ENTRANCE — ALL ${maxHearts} HEARTS RESTORED!`);
   };
 
   const hasInteractiveFocus = Boolean(focusedTarget) && !activeDialogue && !relicCardOpen;
@@ -569,17 +590,17 @@ export function Grianan3DModal({
           boxShadow: '8px 8px 0 #000000',
         }}
       >
-        {/* Top Retro HUD Bar (Live 3 Hearts with i-frame blink, Location Name, Reset, Mute, Exit) */}
+        {/* Top Retro HUD Bar (Live Hearts with i-frame blink, Location Name, Reset, Auto-Read, Mute, Exit) */}
         <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#000000] border-b-2 border-[#fcfcfc] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <div
-              className={`flex items-center gap-1 shrink-0 ${invulnActive ? 'animate-pulse opacity-65' : ''}`}
-              aria-label={`${hearts} of 3 hearts`}
+              className={`flex items-center gap-0.5 sm:gap-1 shrink-0 ${invulnActive ? 'animate-pulse opacity-65' : ''}`}
+              aria-label={`${hearts} of ${maxHearts} hearts`}
             >
-              {[0, 1, 2].map((i) => (
+              {Array.from({ length: maxHearts }, (_, i) => (
                 <Heart
                   key={i}
-                  className={`w-4 h-4 sm:w-5 sm:h-5 ${
+                  className={`w-3.5 h-3.5 sm:w-4.5 sm:h-4.5 ${
                     i < hearts
                       ? 'text-[#f0473a] fill-[#f0473a]'
                       : 'text-[#5b2824] fill-[#1a0b0a]'
@@ -610,6 +631,7 @@ export function Grianan3DModal({
             </button>
 
             <NowPlayingLabel muted={muted} />
+            <AutoReadToggleButton autoRead={autoRead} onToggle={onToggleAutoRead} compact />
             <button
               type="button"
               onClick={onToggleMute}
@@ -621,7 +643,10 @@ export function Grianan3DModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                stopSpeech();
+                onClose();
+              }}
               aria-label="Exit to map"
               title="Exit to map"
               className="w-8 h-8 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
@@ -862,6 +887,7 @@ export function Grianan3DModal({
             <LearningDialogueBox
               dialogue={activeDialogue.dialogue}
               muted={muted}
+              autoRead={autoRead}
               requireUnlockCheck={
                 !briefingUnlocked && activeDialogue.targetId === learningGate.briefingTargetId
               }

@@ -9,11 +9,14 @@ import {
 import { UnifiedLocation } from '../data/unifiedLocations';
 import { RelicPixelIcon } from './rpg/RelicArtwork';
 import { playTap, playUnlock } from '../utils/audio';
+import { speakText, stopSpeech } from '../utils/speechAccessibility';
+import { ReadAloudButton } from './AutoReadToggleButton';
 
 interface ScenicLookoutModalProps {
   location: UnifiedLocation;
   relicCollected: boolean;
   muted: boolean;
+  autoRead?: boolean;
   onEnterQuest: () => void;
   onClose: () => void;
 }
@@ -27,6 +30,7 @@ export function ScenicLookoutModal({
   location,
   relicCollected,
   muted,
+  autoRead = false,
   onEnterQuest,
   onClose,
 }: ScenicLookoutModalProps) {
@@ -53,13 +57,20 @@ export function ScenicLookoutModal({
     velocity: 0,
   });
 
-  // Reset center view whenever location changes
+  // Reset center view whenever location changes & handle Auto-Read + clean stopSpeech
+  const lookoutSpeechText = `${location.title}. ${location.lookoutBlurb}`;
   useEffect(() => {
     setPanNorm(0.5);
     panRef.current = 0.5;
     setImageFailed(false);
     holdDirRef.current = 0;
-  }, [location.id]);
+    if (autoRead) {
+      speakText(lookoutSpeechText);
+    }
+    return () => {
+      stopSpeech();
+    };
+  }, [autoRead, location.id, lookoutSpeechText]);
 
   // Track viewport size for natural bounded widescreen width
   useEffect(() => {
@@ -243,6 +254,7 @@ export function ScenicLookoutModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ReadAloudButton text={lookoutSpeechText} variant="parchment" />
             {relicCollected && (
               <span className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-[#1e5c31]">
                 <Check className="w-4 h-4" strokeWidth={3} />
@@ -252,6 +264,7 @@ export function ScenicLookoutModal({
             <button
               type="button"
               onClick={() => {
+                stopSpeech();
                 playTap(muted);
                 onClose();
               }}
@@ -335,6 +348,7 @@ export function ScenicLookoutModal({
             <button
               type="button"
               onClick={() => {
+                stopSpeech();
                 playUnlock(muted);
                 onEnterQuest();
               }}

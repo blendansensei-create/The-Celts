@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { CelticGirlPixelSprite } from './celticGirlSprite';
 import { assetUrl } from '../utils/assetUrl';
+import {
+  DIFFICULTY_CONFIGS,
+  DIFFICULTY_ORDER,
+  DifficultyLevel,
+  getDifficultyConfig,
+} from '../data/difficultyConfig';
+import { AutoReadToggleButton } from './AutoReadToggleButton';
 
 const CREST_IMAGE_SRC = assetUrl('src/assets/images/st_kierans_crest.png');
 
@@ -8,6 +15,10 @@ interface NesTitleScreenProps {
   hasSavedProgress: boolean;
   relicsCount: number;
   scotlandCompleted?: boolean;
+  difficulty: DifficultyLevel;
+  onChangeDifficulty: (level: DifficultyLevel) => void;
+  autoRead: boolean;
+  onToggleAutoRead: () => void;
   onStartOrContinue: () => void;
   onRequestReset: () => void;
 }
@@ -36,11 +47,16 @@ export function NesTitleScreen({
   hasSavedProgress,
   relicsCount,
   scotlandCompleted,
+  difficulty,
+  onChangeDifficulty,
+  autoRead,
+  onToggleAutoRead,
   onStartOrContinue,
   onRequestReset,
 }: NesTitleScreenProps) {
   const [blinkOn, setBlinkOn] = useState(true);
   const [starTick, setStarTick] = useState(0);
+  const activeDiff = getDifficultyConfig(difficulty);
 
   useEffect(() => {
     const cursorTimer = window.setInterval(() => setBlinkOn((v) => !v), 480);
@@ -163,13 +179,13 @@ export function NesTitleScreen({
         </div>
 
         {/* Center Content Column (Zero Scrolling inside max-h-[90vh]) */}
-        <div className="relative z-20 w-full flex flex-col items-center justify-center gap-2.5 sm:gap-3.5 px-5 sm:px-10 pt-5 sm:pt-6 pb-20 sm:pb-24 text-center">
+        <div className="relative z-20 w-full flex flex-col items-center justify-center gap-2 sm:gap-2.5 px-5 sm:px-10 pt-3.5 sm:pt-5 pb-16 sm:pb-20 text-center">
           {/* Cropped Circular School Crest — zero photo background, zero right-side text */}
-          <div className="flex flex-col items-center gap-2">
+          <div className="flex flex-col items-center gap-1.5">
             <img
               src={CREST_IMAGE_SRC}
               alt="St. Kieran's Primary School — Obair agus Onóir circular crest"
-              className="w-20 h-20 sm:w-24 sm:h-24 object-contain"
+              className="w-16 h-16 sm:w-20 sm:h-20 object-contain"
               referrerPolicy="no-referrer"
             />
             <div className="uppercase tracking-[0.09em] leading-snug">
@@ -195,17 +211,62 @@ export function NesTitleScreen({
 
           {/* Classic NES Dialogue Box (solid black, crisp 2px white double border, sharp square corners) */}
           <div
-            className="w-full max-w-[590px] bg-[#000000] px-4 py-2.5 sm:px-5 sm:py-3 text-left sm:text-center text-white"
+            className="w-full max-w-[610px] bg-[#000000] px-4 py-2 sm:px-5 sm:py-2.5 text-left sm:text-center text-white"
             style={{
               border: '2px solid #fcfcfc',
               outline: '2px solid #fcfcfc',
               outlineOffset: '-6px',
             }}
           >
-            <p className="text-[11px] sm:text-[13px] font-bold uppercase tracking-[0.04em] leading-relaxed text-[#fcfcfc] px-1">
+            <p className="text-[10px] sm:text-[12px] font-bold uppercase tracking-[0.04em] leading-relaxed text-[#fcfcfc] px-1">
               EXPLORE ALL 12 ANCIENT CELTIC SITES ACROSS ÉIRE TO COLLECT ALL 12 RELICS!
               <br />
               UNLOCK THE SECRET VOYAGE TO SCOTLAND AND THE CELTIC DASH FINALE!
+            </p>
+          </div>
+
+          {/* Classroom Difficulty Selector (Easy — Explorer · Medium — Warrior · Hard — Chieftain) */}
+          <div className="w-full max-w-[610px] flex flex-col items-center gap-1.5 pt-0.5">
+            <div
+              className="grid grid-cols-3 gap-2 w-full"
+              role="radiogroup"
+              aria-label="Choose game difficulty"
+            >
+              {DIFFICULTY_ORDER.map((level) => {
+                const cfg = DIFFICULTY_CONFIGS[level];
+                const selected = difficulty === level;
+                const activeColors =
+                  level === 'easy'
+                    ? 'bg-[#0b5e2a] border-[#7dff8e] text-[#ffffff]'
+                    : level === 'medium'
+                    ? 'bg-[#8a5d0c] border-[#f8cc28] text-[#ffffff]'
+                    : 'bg-[#7d1d18] border-[#ff7a7a] text-[#ffffff]';
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => onChangeDifficulty(level)}
+                    className={`min-h-[42px] px-2 py-1.5 border-2 flex flex-col items-center justify-center leading-tight uppercase cursor-pointer transition-colors ${
+                      selected
+                        ? `${activeColors} shadow-[3px_3px_0_#000000]`
+                        : 'bg-[#101a36] hover:bg-[#1a2952] border-[#667ca6] text-[#c7d7f5]'
+                    }`}
+                  >
+                    <span className="text-[11px] sm:text-xs font-bold tracking-[0.06em]">
+                      {selected ? '▶ ' : ''}
+                      {cfg.label}
+                    </span>
+                    <span className="text-[9px] sm:text-[10px] font-bold opacity-90">
+                      {cfg.title}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] text-[#b8dcff]">
+              {activeDiff.summary}
             </p>
           </div>
 
@@ -216,12 +277,12 @@ export function NesTitleScreen({
             </p>
           )}
 
-          {/* Chunky NES Action Buttons */}
-          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 pt-1">
+          {/* Chunky NES Action Buttons + Auto-Read Accessibility Toggle */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 pt-0.5">
             <button
               type="button"
               onClick={onStartOrContinue}
-              className="min-h-[48px] sm:min-h-[52px] px-5 sm:px-7 bg-[#007c2c] hover:bg-[#009c38] active:translate-y-0.5 border-3 border-[#fcfcfc] text-[#fcfcfc] text-sm sm:text-base font-bold uppercase tracking-[0.08em] flex items-center gap-2.5 cursor-pointer"
+              className="min-h-[46px] sm:min-h-[50px] px-5 sm:px-7 bg-[#007c2c] hover:bg-[#009c38] active:translate-y-0.5 border-3 border-[#fcfcfc] text-[#fcfcfc] text-sm sm:text-base font-bold uppercase tracking-[0.08em] flex items-center gap-2.5 cursor-pointer"
               style={{ boxShadow: '4px 4px 0 #000000' }}
             >
               <span
@@ -234,14 +295,20 @@ export function NesTitleScreen({
               <span>{hasSavedProgress ? 'CONTINUE JOURNEY' : 'START JOURNEY'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onRequestReset}
-              className="min-h-[48px] sm:min-h-[52px] px-4 sm:px-5 bg-[#2a1818] hover:bg-[#4a2222] active:translate-y-0.5 border-3 border-[#d8b89a] text-[#fff0e0] text-xs sm:text-sm font-bold uppercase tracking-[0.08em] cursor-pointer"
-              style={{ boxShadow: '4px 4px 0 #000000' }}
-            >
-              RESET
-            </button>
+            <div className="flex items-center gap-2">
+              <div style={{ boxShadow: '3px 3px 0 #000000' }}>
+                <AutoReadToggleButton autoRead={autoRead} onToggle={onToggleAutoRead} />
+              </div>
+
+              <button
+                type="button"
+                onClick={onRequestReset}
+                className="min-h-[36px] px-3.5 bg-[#2a1818] hover:bg-[#4a2222] active:translate-y-0.5 border-2 border-[#d8b89a] text-[#fff0e0] text-xs font-bold uppercase tracking-[0.08em] cursor-pointer"
+                style={{ boxShadow: '3px 3px 0 #000000' }}
+              >
+                RESET
+              </button>
+            </div>
           </div>
         </div>
       </div>

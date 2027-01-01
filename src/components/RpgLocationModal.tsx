@@ -51,6 +51,9 @@ import { NavanMemoryModal } from './rpg/NavanMemoryModal';
 import { CashelOghamModal } from './rpg/CashelOghamModal';
 import { getLearningGate } from '../data/learningGateData';
 import { LearningDialogueBox } from './LearningDialogueBox';
+import { DifficultyLevel, getDifficultyConfig } from '../data/difficultyConfig';
+import { AutoReadToggleButton, ReadAloudButton } from './AutoReadToggleButton';
+import { speakText, stopSpeech } from '../utils/speechAccessibility';
 import {
   playRetroBeacon,
   playRetroBonk,
@@ -69,8 +72,11 @@ import {
 
 interface RpgLocationModalProps {
   initialLocationId: RpgLocationId;
+  difficulty: DifficultyLevel;
   muted: boolean;
   onToggleMute: () => void;
+  autoRead: boolean;
+  onToggleAutoRead: () => void;
   onEarnRelic: (relicId: string, relicName: string) => void;
   onSelectNextLocation?: (nextId: RpgLocationId) => void;
   onClose: () => void;
@@ -117,7 +123,8 @@ function segmentIntersectsRect(x1: number, y1: number, x2: number, y2: number, r
   return t0 <= t1;
 }
 
-function createRoomState(locationId: RpgLocationId): RpgRenderState {
+function createRoomState(locationId: RpgLocationId, difficulty: DifficultyLevel): RpgRenderState {
+  const diff = getDifficultyConfig(difficulty);
   const basePlayer = {
     x: 232,
     y: 226,
@@ -139,7 +146,7 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
   const ext = createExtendedRoomSeed(locationId);
   const druidsGate = createDruidsGateSeed();
   const taraGauntlet = createTaraGauntletSeed();
-  const uisneachRelay = createUisneachRelaySeed();
+  const uisneachRelay = createUisneachRelaySeed(diff.uisneachTimerSecs);
   const cashelBoss = createCashelBossSeed();
   let dunFort: DunFortState = {
     levers: [],
@@ -279,8 +286,8 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
     ben: {
       x: 240,
       y: 96,
-      hp: 6,
-      maxHp: 6,
+      hp: diff.bossHp,
+      maxHp: diff.bossHp,
       state: 'walk',
       stateTimer: 3.1,
       hitThisStun: false,
@@ -384,14 +391,18 @@ function recomputeNewgrangeBeam(state: RpgRenderState) {
 
 export function RpgLocationModal({
   initialLocationId,
+  difficulty,
   muted,
   onToggleMute,
+  autoRead,
+  onToggleAutoRead,
   onEarnRelic,
   onSelectNextLocation,
   onClose,
 }: RpgLocationModalProps) {
+  const diffConfig = getDifficultyConfig(difficulty);
   const [locationId, setLocationId] = useState<RpgLocationId>(initialLocationId);
-  const [hearts, setHearts] = useState(3);
+  const [hearts, setHearts] = useState(() => diffConfig.playerHearts);
   const [briefingUnlocked, setBriefingUnlocked] = useState(false);
   const [activeDialogue, setActiveDialogue] = useState<{ targetId: string; dialogue: RpgDialogue } | null>(null);
   const [croaghQuizIdx, setCroaghQuizIdx] = useState<number | null>(null);
@@ -411,9 +422,10 @@ export function RpgLocationModal({
   const rafRef = useRef<number | null>(null);
   const resetRoomTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
-  const stateRef = useRef<RpgRenderState>(createRoomState(initialLocationId));
+  const stateRef = useRef<RpgRenderState>(createRoomState(initialLocationId, difficulty));
   const lastPromptKeyRef = useRef<string>('');
-  const heartsRef = useRef(3);
+  const heartsRef = useRef(diffConfig.playerHearts);
+  const diffConfigRef = useRef(diffConfig);
   const briefingUnlockedRef = useRef(false);
   const lockedNoticeCooldownRef = useRef(0);
   const mutedRef = useRef(muted);
@@ -442,6 +454,32 @@ export function RpgLocationModal({
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
+  useEffect(() => {
+    diffConfigRef.current = diffConfig;
+  }, [diffConfig]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
+  // Auto-read Croagh Patrick Summit Hermit quiz questions when Auto-Read is ON
+  useEffect(() => {
+    if (croaghQuizIdx === null) {
+      return;
+    }
+    const q = CROAGH_QUIZ_QUESTIONS[croaghQuizIdx];
+    if (!q || !autoRead) return;
+    const text = `Summit Hermit Trial, question ${croaghQuizIdx + 1} of 3. ${q.question} ${q.options
+      .map((opt, i) => `Option ${i + 1}: ${opt}.`)
+      .join(' ')}`;
+    speakText(text);
+    return () => {
+      stopSpeech();
+    };
+  }, [croaghQuizIdx, autoRead]);
 
   useEffect(() => {
     dialogueOpenRef.current = activeDialogue !== null;
@@ -514,26 +552,31 @@ export function RpgLocationModal({
     }
   }, []);
 
-  const loadLocation = useCallback((nextId: RpgLocationId) => {
-    stateRef.current = createRoomState(nextId);
-    heartsRef.current = 3;
-    briefingUnlockedRef.current = false;
-    lockedNoticeCooldownRef.current = 0;
-    extraTimersRef.current = { cashelCycleCount: 0, spearId: 1 };
-    setLocationId(nextId);
-    setHearts(3);
-    setBriefingUnlocked(false);
-    setActiveDialogue(null);
-    setCroaghQuizIdx(null);
-    setNavanMemoryOpen(false);
-    setCashelVaultOpen(false);
-    setQuizFeedback(null);
-    setNoticeText(null);
-    setRelicCardOpen(false);
-    setResetBanner(false);
-    lastPromptKeyRef.current = '';
-    setFloatingPrompt(null);
-  }, []);
+  const loadLocation = useCallback(
+    (nextId: RpgLocationId) => {
+      stopSpeech();
+      const maxH = diffConfigRef.current.playerHearts;
+      stateRef.current = createRoomState(nextId, difficulty);
+      heartsRef.current = maxH;
+      briefingUnlockedRef.current = false;
+      lockedNoticeCooldownRef.current = 0;
+      extraTimersRef.current = { cashelCycleCount: 0, spearId: 1 };
+      setLocationId(nextId);
+      setHearts(maxH);
+      setBriefingUnlocked(false);
+      setActiveDialogue(null);
+      setCroaghQuizIdx(null);
+      setNavanMemoryOpen(false);
+      setCashelVaultOpen(false);
+      setQuizFeedback(null);
+      setNoticeText(null);
+      setRelicCardOpen(false);
+      setResetBanner(false);
+      lastPromptKeyRef.current = '';
+      setFloatingPrompt(null);
+    },
+    [difficulty]
+  );
 
   const handleUnlockBriefing = useCallback(() => {
     const s = stateRef.current;
@@ -576,6 +619,7 @@ export function RpgLocationModal({
 
   const handleCroaghQuizAnswer = useCallback(
     (optionIndex: number) => {
+      stopSpeech();
       if (croaghQuizIdx === null) return;
       const q = CROAGH_QUIZ_QUESTIONS[croaghQuizIdx];
       if (!q) return;
@@ -771,7 +815,7 @@ export function RpgLocationModal({
           } else {
             // Shorten remaining stun slightly after landing the 1 allowed hit so he wrenches his club free
             s.ben.stateTimer = Math.min(s.ben.stateTimer, 0.38);
-            if (s.ben.hp === 3) {
+            if (s.ben.hp === Math.ceil(s.ben.maxHp / 2)) {
               showNotice('PHASE 2! DOUBLE BOULDERS & FASTER GROUND SLAMS!');
             }
           }
@@ -1045,7 +1089,8 @@ export function RpgLocationModal({
           if (ben.flashTimer > 0) ben.flashTimer = Math.max(0, ben.flashTimer - dt);
           if (ben.throwAnim > 0) ben.throwAnim = Math.max(0, ben.throwAnim - dt);
 
-          const isPhase2 = ben.hp <= 3;
+          const hazardSpeedMult = diffConfigRef.current.hazardSpeedMult;
+          const isPhase2 = ben.hp <= Math.ceil(ben.maxHp / 2);
 
           if (s.causewayActive && !ben.defeated) {
             ben.stateTimer -= dt;
@@ -1064,7 +1109,7 @@ export function RpgLocationModal({
                 moveX = -dy / dist;
                 moveY = dx / dist;
               }
-              const walkSpeed = isPhase2 ? 58 : 42;
+              const walkSpeed = (isPhase2 ? 58 : 42) * hazardSpeedMult;
               const nextBx = Math.max(82, Math.min(398, ben.x + moveX * walkSpeed * dt));
               const nextBy = Math.max(66, Math.min(218, ben.y + moveY * walkSpeed * dt));
 
@@ -1090,7 +1135,7 @@ export function RpgLocationModal({
                 ben.throwAnim = 0.34;
                 const baseAngle = Math.atan2(pcy - ben.y, pcx - ben.x);
                 const angles = isPhase2 ? [baseAngle - 0.24, baseAngle + 0.24] : [baseAngle];
-                const speed = isPhase2 ? 142 : 124;
+                const speed = (isPhase2 ? 142 : 124) * hazardSpeedMult;
                 for (const ang of angles) {
                   s.rollingBoulders.push({
                     id: boulderIdRef.current++,
@@ -1128,7 +1173,7 @@ export function RpgLocationModal({
                   y: ben.y + 10,
                   radius: 16,
                   maxRadius: 215,
-                  speed: isPhase2 ? 175 : 125,
+                  speed: (isPhase2 ? 175 : 125) * hazardSpeedMult,
                   hitPlayer: false,
                   active: true,
                 });
@@ -1250,7 +1295,7 @@ export function RpgLocationModal({
               windSfxCooldownRef.current = 0.55;
             }
             if (!dun.sheltered) {
-              movePlayerWithWalls(0, 128 * dt, dt);
+              movePlayerWithWalls(0, 128 * diffConfigRef.current.hazardSpeedMult * dt, dt);
             }
           }
 
@@ -1272,7 +1317,7 @@ export function RpgLocationModal({
               boar.stunTimer = Math.max(0, boar.stunTimer - dt);
               continue;
             }
-            boar.x += boar.vx * dt;
+            boar.x += boar.vx * diffConfigRef.current.hazardSpeedMult * dt;
             if (boar.x < boar.minX) {
               boar.x = boar.minX;
               boar.vx = Math.abs(boar.vx);
@@ -1312,7 +1357,8 @@ export function RpgLocationModal({
                 setCashelVaultOpen(true);
               },
             },
-            extraTimersRef.current
+            extraTimersRef.current,
+            diffConfigRef.current.hazardSpeedMult
           );
         }
 
@@ -1486,15 +1532,18 @@ export function RpgLocationModal({
           boxShadow: '8px 8px 0 #000000',
         }}
       >
-        {/* Top Retro NES HUD Bar (3 Hearts, Title, Restart, Audio, Close — zero debug jump bar) */}
+        {/* Top Retro NES HUD Bar (Dynamic Hearts, Title, Restart, Auto-Read, Audio, Close) */}
         <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#000000] border-b-2 border-[#fcfcfc] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {/* 3-Heart HUD */}
-            <div className="flex items-center gap-1 shrink-0" aria-label={`${hearts} of 3 hearts`}>
-              {[0, 1, 2].map((i) => (
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Dynamic Heart HUD */}
+            <div
+              className="flex items-center gap-0.5 sm:gap-1 shrink-0"
+              aria-label={`${hearts} of ${diffConfig.playerHearts} hearts`}
+            >
+              {Array.from({ length: diffConfig.playerHearts }, (_, i) => (
                 <Heart
                   key={i}
-                  className={`w-4 h-4 sm:w-5 sm:h-5 ${
+                  className={`w-3.5 h-3.5 sm:w-4.5 sm:h-4.5 ${
                     i < hearts ? 'text-[#f0473a] fill-[#f0473a]' : 'text-[#444] fill-transparent'
                   }`}
                 />
@@ -1526,6 +1575,7 @@ export function RpgLocationModal({
             </button>
 
             <NowPlayingLabel muted={muted} />
+            <AutoReadToggleButton autoRead={autoRead} onToggle={onToggleAutoRead} compact />
             <button
               type="button"
               onClick={onToggleMute}
@@ -1537,7 +1587,10 @@ export function RpgLocationModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                stopSpeech();
+                onClose();
+              }}
               aria-label="Close RPG quest"
               className="w-8 h-8 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
             >
@@ -1735,20 +1788,31 @@ export function RpgLocationModal({
                   boxShadow: '6px 6px 0 rgba(0,0,0,0.9)',
                 }}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#f8cc28]">
                     SUMMIT HERMIT TRIAL ({croaghQuizIdx + 1}/3)
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCroaghQuizIdx(null);
-                      setQuizFeedback(null);
-                    }}
-                    className="px-2 py-0.5 border border-[#707c94] text-[10px] font-bold uppercase text-[#cfd8e8] hover:border-white cursor-pointer"
-                  >
-                    BACK TO TRAIL
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <ReadAloudButton
+                      size="sm"
+                      text={`Summit Hermit Trial, question ${croaghQuizIdx + 1} of 3. ${
+                        CROAGH_QUIZ_QUESTIONS[croaghQuizIdx].question
+                      } ${CROAGH_QUIZ_QUESTIONS[croaghQuizIdx].options
+                        .map((opt, i) => `Option ${i + 1}: ${opt}.`)
+                        .join(' ')}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopSpeech();
+                        setCroaghQuizIdx(null);
+                        setQuizFeedback(null);
+                      }}
+                      className="px-2 py-0.5 border border-[#707c94] text-[10px] font-bold uppercase text-[#cfd8e8] hover:border-white cursor-pointer"
+                    >
+                      BACK TO TRAIL
+                    </button>
+                  </div>
                 </div>
 
                 <p className="mt-2 text-xs sm:text-sm font-bold uppercase leading-relaxed text-[#fcfcfc]">
@@ -1781,6 +1845,7 @@ export function RpgLocationModal({
           {navanMemoryOpen && (
             <NavanMemoryModal
               muted={muted}
+              maxWrongGuesses={diffConfig.navanMaxMistakes}
               onClose={() => setNavanMemoryOpen(false)}
               onSolved={() => {
                 setNavanMemoryOpen(false);
@@ -1824,6 +1889,7 @@ export function RpgLocationModal({
             <LearningDialogueBox
               dialogue={activeDialogue.dialogue}
               muted={muted}
+              autoRead={autoRead}
               requireUnlockCheck={
                 !briefingUnlocked &&
                 activeDialogue.targetId === getLearningGate(locationId).briefingTargetId
@@ -1887,7 +1953,10 @@ export function RpgLocationModal({
                   </button>
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={() => {
+                      stopSpeech();
+                      onClose();
+                    }}
                     className="min-h-[46px] px-5 bg-[#1b2438] hover:bg-[#2a3854] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] cursor-pointer"
                   >
                     OVERWORLD MAP

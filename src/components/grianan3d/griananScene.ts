@@ -162,7 +162,15 @@ function getGroundElevation(x: number, z: number): number {
   return Math.max(0, Math.min(1, t)) * Math.max(0, Math.min(1, radialBlend)) * TERRACE_TOP_Y;
 }
 
-export function createGrianan3DWorld(container: HTMLElement): Grianan3DWorld {
+export interface Grianan3DOptions {
+  hazardSpeedMult?: number;
+}
+
+export function createGrianan3DWorld(
+  container: HTMLElement,
+  options?: Grianan3DOptions
+): Grianan3DWorld {
+  const hazardSpeedMult = options?.hazardSpeedMult ?? 1.0;
   const isSoftwareGl = detectSoftwareWebGL();
   const width = Math.max(320, container.clientWidth || 800);
   const height = Math.max(200, container.clientHeight || 480);
@@ -1257,7 +1265,7 @@ export function createGrianan3DWorld(container: HTMLElement): Grianan3DWorld {
         if (boar.cooldown > 0) boar.cooldown = Math.max(0, boar.cooldown - dt);
 
         if (boar.state === 'patrol') {
-          boar.homeAngle += dt * (boar.index === 0 ? 0.55 : -0.52);
+          boar.homeAngle += dt * (boar.index === 0 ? 0.55 : -0.52) * hazardSpeedMult;
           const targetR = boar.index === 0 ? 4.8 : 5.4;
           const tx = Math.cos(boar.homeAngle) * targetR;
           const tz = Math.sin(boar.homeAngle) * targetR;
@@ -1265,7 +1273,7 @@ export function createGrianan3DWorld(container: HTMLElement): Grianan3DWorld {
           const dz = tz - boar.z;
           const d = Math.hypot(dx, dz);
           if (d > 0.05) {
-            const step = Math.min(d, 2.2 * dt);
+            const step = Math.min(d, 2.2 * hazardSpeedMult * dt);
             boar.x += (dx / d) * step;
             boar.z += (dz / d) * step;
           }
@@ -1299,7 +1307,7 @@ export function createGrianan3DWorld(container: HTMLElement): Grianan3DWorld {
           }
         } else if (boar.state === 'charge') {
           boar.timer -= dt;
-          const speed = 7.6;
+          const speed = 7.6 * hazardSpeedMult;
           boar.x += boar.dirX * speed * dt;
           boar.z += boar.dirZ * speed * dt;
           boar.mat.map = textures.boarTelegraph;
