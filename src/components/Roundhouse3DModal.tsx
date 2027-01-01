@@ -29,6 +29,8 @@ import {
 } from '../utils/retroAudio';
 import { setMusicLowHealth } from '../utils/chiptuneEngine';
 import { NowPlayingLabel } from './NowPlayingLabel';
+import { getLearningGate } from '../data/learningGateData';
+import { LearningDialogueBox } from './LearningDialogueBox';
 
 interface Roundhouse3DModalProps {
   muted: boolean;
@@ -67,15 +69,17 @@ export function Roundhouse3DModal({
   const [forgeFlash, setForgeFlash] = useState(false);
   const [focusedTarget, setFocusedTarget] = useState<RoundhouseFocusedTarget | null>(null);
   const [activeDialogue, setActiveDialogue] = useState<{
+    targetId: string;
     dialogue: RpgDialogue;
-    page: number;
     resetOnClose?: boolean;
   } | null>(null);
+  const [briefingUnlocked, setBriefingUnlocked] = useState(false);
   const [relicCardOpen, setRelicCardOpen] = useState(false);
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const [padActive, setPadActive] = useState({ up: false, down: false, left: false, right: false, a: false });
 
   const heartsRef = useRef(3);
+  const briefingUnlockedRef = useRef(false);
   const dialogueOpenRef = useRef(false);
   const relicOpenRef = useRef(false);
   const focusedRef = useRef<RoundhouseFocusedTarget | null>(null);
@@ -119,11 +123,21 @@ export function Roundhouse3DModal({
 
   const locMeta = getRpgLocation('roundhouse');
   const nextLoc = getRpgLocation('druids_gate');
+  const learningGate = getLearningGate('roundhouse');
+
+  const handleUnlockBriefing = useCallback(() => {
+    briefingUnlockedRef.current = true;
+    setBriefingUnlocked(true);
+    worldRef.current?.setBriefingUnlocked(true);
+    showNotice(learningGate.unlockCheck.successBanner);
+  }, [learningGate.unlockCheck.successBanner, showNotice]);
 
   const performRoomReset = useCallback(
     (bannerMsg: string) => {
       worldRef.current?.resetRoom();
       heartsRef.current = 3;
+      briefingUnlockedRef.current = false;
+      setBriefingUnlocked(false);
       setHearts(3);
       setCollectedIds([]);
       setForged(false);
@@ -137,38 +151,28 @@ export function Roundhouse3DModal({
   );
 
   const handleActionPress = useCallback(() => {
-    if (relicOpenRef.current) return;
-
-    // 1. Advance or close active dialogue (NPC, lore tablet, or historical fact-check)
-    if (dialogueOpenRef.current) {
-      playRetroBump(mutedRef.current);
-      setActiveDialogue((cur) => {
-        if (!cur) return null;
-        if (cur.page < cur.dialogue.lines.length - 1) {
-          return { ...cur, page: cur.page + 1 };
-        }
-        if (cur.resetOnClose) {
-          window.setTimeout(() => {
-            performRoomReset('OUT OF HEARTS! ROOM RESET — TALK TO THE BLACKSMITH & COOK FOR CLUES!');
-          }, 0);
-        }
-        return null;
-      });
-      return;
-    }
+    // Anti-skip: LearningDialogueBox handles its own 1.5s-locked progression & quiz!
+    if (relicOpenRef.current || dialogueOpenRef.current) return;
 
     const world = worldRef.current;
     const target = focusedRef.current;
     if (!world || !target) return;
 
-    // 2. Talk to Blacksmith / Hearth Cook or read carved doorway Lore Tablet
+    // 1. Talk to Blacksmith / Hearth Cook or read carved doorway Lore Tablet
     if ((target.kind === 'npc' || target.kind === 'tablet') && target.dialogue) {
       playRetroStart(mutedRef.current);
-      setActiveDialogue({ dialogue: target.dialogue, page: 0 });
+      setActiveDialogue({ targetId: target.id, dialogue: target.dialogue });
       return;
     }
 
-    // 3. Pick up one of the 6 glowing items (3 accurate vs 3 historical decoys)
+    // Mandatory Learning Gate: keep puzzle items, hearth & relic sealed until entrance briefing is passed
+    if (!briefingUnlockedRef.current) {
+      playRetroBump(mutedRef.current);
+      showNotice(learningGate.lockedPrompt);
+      return;
+    }
+
+    // 2. Pick up one of the 6 glowing items (3 accurate vs 3 historical decoys)
     if (target.kind === 'item' && target.itemId) {
       const res = world.pickupItem(target.itemId);
       if (res.status === 'correct') {
@@ -194,6 +198,7 @@ export function Roundhouse3DModal({
         setHearts(nextHearts);
 
         setActiveDialogue({
+          targetId: 'fact_check',
           dialogue: {
             kind: 'tablet',
             speaker: nextHearts === 0 ? 'OUT OF HEARTS — HISTORICAL FACT CHECK' : 'HISTORICAL FACT CHECK',
@@ -202,14 +207,13 @@ export function Roundhouse3DModal({
                 `${res.itemName} DID NOT BELONG IN IRON AGE IRELAND! (-1 HEART)`,
             ],
           },
-          page: 0,
           resetOnClose: nextHearts === 0,
         });
       }
       return;
     }
 
-    // 4. Deliver Copper, Tin & Oats to Central Hearth Cauldron or Blacksmith's Anvil
+    // 3. Deliver Copper, Tin & Oats to Central Hearth Cauldron or Blacksmith's Anvil
     if (target.kind === 'hearth') {
       if (world.triggerForge()) {
         playRetroStageClear(mutedRef.current);
@@ -224,7 +228,7 @@ export function Roundhouse3DModal({
       return;
     }
 
-    // 5. Collect the spinning 3D Bronze Cauldron Relic above the central hearth
+    // 4. Collect the spinning 3D Bronze Cauldron Relic above the central hearth
     if (target.kind === 'relic') {
       if (world.collectRelic()) {
         playRetroTorc(mutedRef.current);
@@ -234,7 +238,7 @@ export function Roundhouse3DModal({
         setFocusedTarget(null);
       }
     }
-  }, [locMeta.relicId, onEarnRelic, performRoomReset, showNotice]);
+  }, [learningGate.lockedPrompt, locMeta.relicId, onEarnRelic, showNotice]);
 
   // Keyboard bindings (WASD + Arrows to walk/turn, Q/E strafe, Space/Enter/F for A)
   useEffect(() => {
@@ -249,12 +253,12 @@ export function Roundhouse3DModal({
       if (e.code === 'KeyQ') keysRef.current.strafeL = true;
       if (e.code === 'KeyE') keysRef.current.strafeR = true;
       if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') && !e.repeat) {
-        handleActionPress();
+        if (!dialogueOpenRef.current) {
+          handleActionPress();
+        }
       }
       if (e.code === 'Escape') {
-        if (dialogueOpenRef.current) {
-          handleActionPress();
-        } else {
+        if (!dialogueOpenRef.current) {
           onClose();
         }
       }
@@ -478,6 +482,11 @@ export function Roundhouse3DModal({
   };
 
   const hasInteractiveFocus = Boolean(focusedTarget) && !activeDialogue && !relicCardOpen;
+  const focusedIsLocked =
+    !briefingUnlocked &&
+    Boolean(focusedTarget) &&
+    focusedTarget!.kind !== 'npc' &&
+    focusedTarget!.kind !== 'tablet';
   const readyToForge = collectedIds.length === 3 && !forged;
 
   return (
@@ -557,13 +566,21 @@ export function Roundhouse3DModal({
         </div>
 
         {/* Crisp Objective & Historical Deduction Checklist Strip */}
-        <div className="px-3 py-1 bg-[#101c36] border-b border-[#3a4f78] flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] text-[#b8dcff] shrink-0">
+        <div
+          className={`px-3 py-1 border-b flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] shrink-0 ${
+            !briefingUnlocked
+              ? 'bg-[#2b1f06] border-[#f8cc28] text-[#ffe87c]'
+              : 'bg-[#101c36] border-[#3a4f78] text-[#b8dcff]'
+          }`}
+        >
           <span className="truncate">
-            {forged
+            {!briefingUnlocked
+              ? `★ ${learningGate.stepBanner}`
+              : forged
               ? 'BRONZE CAULDRON RELIC RISEN! PRESS A AT THE CENTRAL HEARTH TO COLLECT!'
               : readyToForge
               ? 'ALL 3 ITEMS FOUND! DELIVER THEM TO THE CENTRAL CAULDRON OR BLACKSMITH ANVIL!'
-              : 'ENTER THE ROUNDHOUSE · TALK TO THE BLACKSMITH & COOK · COLLECT 3 TRUE IRON AGE ITEMS!'}
+              : 'TALK TO THE BLACKSMITH & COOK · COLLECT 3 TRUE IRON AGE ITEMS!'}
           </span>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -614,10 +631,16 @@ export function Roundhouse3DModal({
               <div className="relative flex items-center justify-center">
                 {focusedTarget && (
                   <div
-                    className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 bg-[#000000]/92 border-2 border-[#f8cc28] text-[#fff6c4] text-[10px] sm:text-xs font-bold uppercase tracking-[0.05em]"
+                    className={`absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 bg-[#000000]/92 border-2 text-[10px] sm:text-xs font-bold uppercase tracking-[0.05em] ${
+                      focusedIsLocked
+                        ? 'border-[#ff9b42] text-[#ffd49e]'
+                        : 'border-[#f8cc28] text-[#fff6c4]'
+                    }`}
                     style={{ boxShadow: '2px 2px 0 #000000' }}
                   >
-                    A: {focusedTarget.buttonText} · {focusedTarget.label}
+                    {focusedIsLocked
+                      ? learningGate.lockedReticleHint
+                      : `A: ${focusedTarget.buttonText} · ${focusedTarget.label}`}
                   </div>
                 )}
                 <span
@@ -735,48 +758,39 @@ export function Roundhouse3DModal({
               >
                 <span className="text-2xl sm:text-3xl font-bold leading-none">A</span>
                 <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] mt-0.5">
-                  {activeDialogue ? 'NEXT' : focusedTarget ? focusedTarget.buttonText : 'LOOK'}
+                  {activeDialogue
+                    ? 'NEXT'
+                    : focusedIsLocked
+                    ? 'LOCKED'
+                    : focusedTarget
+                    ? focusedTarget.buttonText
+                    : 'LOOK'}
                 </span>
               </button>
             </div>
           )}
 
-          {/* Classic NES Double-Bordered Dialogue Box (NPCs, Lore Tablet & Historical Corrections) */}
+          {/* Anti-Skip Learning Gate Dialogue & Trial Unlock Box */}
           {activeDialogue && (
-            <div className="absolute inset-x-3 sm:inset-x-8 bottom-3 sm:bottom-5 z-30 flex justify-center">
-              <div
-                onClick={handleActionPress}
-                className="w-full max-w-[620px] bg-[#000000] px-4 py-3 sm:px-5 sm:py-4 text-left cursor-pointer"
-                style={{
-                  border: '2px solid #fcfcfc',
-                  outline: '2px solid #fcfcfc',
-                  outlineOffset: '-6px',
-                  boxShadow: '6px 6px 0 rgba(0,0,0,0.85)',
-                }}
-              >
-                <p
-                  className={`text-[11px] font-bold uppercase tracking-[0.08em] ${
-                    activeDialogue.dialogue.speaker.includes('FACT CHECK')
-                      ? 'text-[#ff786e]'
-                      : 'text-[#f8cc28]'
-                  }`}
-                >
-                  {activeDialogue.dialogue.speaker} ({activeDialogue.page + 1}/{activeDialogue.dialogue.lines.length})
-                </p>
-                <p className="mt-1.5 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
-                  {activeDialogue.dialogue.lines[activeDialogue.page]}
-                </p>
-                <div className="mt-2 flex justify-end">
-                  <span className="text-[11px] font-bold uppercase text-[#7dff8e]">
-                    {activeDialogue.resetOnClose
-                      ? 'PRESS A / TAP TO TRY AGAIN ▶'
-                      : activeDialogue.page < activeDialogue.dialogue.lines.length - 1
-                      ? 'PRESS A / TAP ▶'
-                      : 'CLOSE ▶'}
-                  </span>
-                </div>
-              </div>
-            </div>
+            <LearningDialogueBox
+              dialogue={activeDialogue.dialogue}
+              muted={muted}
+              requireUnlockCheck={
+                !briefingUnlocked && activeDialogue.targetId === learningGate.briefingTargetId
+              }
+              unlockCheck={learningGate.unlockCheck}
+              onUnlockSuccess={handleUnlockBriefing}
+              onClose={() => {
+                const shouldReset = Boolean(activeDialogue.resetOnClose);
+                setActiveDialogue(null);
+                if (shouldReset) {
+                  performRoomReset(
+                    'OUT OF HEARTS! ROOM RESET — READ THE ENTRANCE TABLET & SPEAK TO THE BLACKSMITH & COOK!'
+                  );
+                }
+              }}
+              bottomClassName="bottom-3 sm:bottom-5"
+            />
           )}
 
           {/* Glowing RPG Relic Card Celebration Modal */}

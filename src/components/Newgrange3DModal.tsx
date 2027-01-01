@@ -26,6 +26,8 @@ import {
   playStoneGrind,
 } from '../utils/retroAudio';
 import { NowPlayingLabel } from './NowPlayingLabel';
+import { getLearningGate } from '../data/learningGateData';
+import { LearningDialogueBox } from './LearningDialogueBox';
 
 interface Newgrange3DModalProps {
   muted: boolean;
@@ -50,12 +52,14 @@ export function Newgrange3DModal({
   const noticeTimerRef = useRef<number | null>(null);
 
   const [focusedTarget, setFocusedTarget] = useState<FocusedTarget | null>(null);
-  const [activeDialogue, setActiveDialogue] = useState<{ dialogue: RpgDialogue; page: number } | null>(null);
+  const [activeDialogue, setActiveDialogue] = useState<{ targetId: string; dialogue: RpgDialogue } | null>(null);
+  const [briefingUnlocked, setBriefingUnlocked] = useState(false);
   const [relicCardOpen, setRelicCardOpen] = useState(false);
   const [solsticeSolved, setSolsticeSolved] = useState(false);
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const [padActive, setPadActive] = useState({ up: false, down: false, left: false, right: false, a: false });
 
+  const briefingUnlockedRef = useRef(false);
   const dialogueOpenRef = useRef(false);
   const relicOpenRef = useRef(false);
   const focusedRef = useRef<FocusedTarget | null>(null);
@@ -93,35 +97,38 @@ export function Newgrange3DModal({
 
   const locMeta = getRpgLocation('newgrange');
   const nextLoc = getRpgLocation('causeway');
+  const learningGate = getLearningGate('newgrange');
+
+  const handleUnlockBriefing = useCallback(() => {
+    briefingUnlockedRef.current = true;
+    setBriefingUnlocked(true);
+    worldRef.current?.setBriefingUnlocked(true);
+    showNotice(learningGate.unlockCheck.successBanner);
+  }, [learningGate.unlockCheck.successBanner, showNotice]);
 
   const handleActionPress = useCallback(() => {
-    if (relicOpenRef.current) return;
-
-    // 1. Advance or close active stone tablet dialogue
-    if (dialogueOpenRef.current) {
-      playRetroBump(mutedRef.current);
-      setActiveDialogue((cur) => {
-        if (!cur) return null;
-        if (cur.page < cur.dialogue.lines.length - 1) {
-          return { ...cur, page: cur.page + 1 };
-        }
-        return null;
-      });
-      return;
-    }
+    // Anti-skip: LearningDialogueBox controls reading delay & quiz flow
+    if (relicOpenRef.current || dialogueOpenRef.current) return;
 
     const world = worldRef.current;
     const target = focusedRef.current;
     if (!world || !target) return;
 
-    // 2. Read glowing mossy stone tablet
+    // 1. Read glowing mossy stone tablet
     if (target.kind === 'tablet' && target.dialogue) {
       playRetroStart(mutedRef.current);
-      setActiveDialogue({ dialogue: target.dialogue, page: 0 });
+      setActiveDialogue({ targetId: target.id, dialogue: target.dialogue });
       return;
     }
 
-    // 3. Rotate polished bronze disc pedestal by 45° with stone-grinding SFX
+    // Mandatory Learning Gate: keep bronze mirror discs & relic sealed until entrance briefing passes
+    if (!briefingUnlockedRef.current) {
+      playRetroBump(mutedRef.current);
+      showNotice(learningGate.lockedPrompt);
+      return;
+    }
+
+    // 2. Rotate polished bronze disc pedestal by 45° with stone-grinding SFX
     if (target.kind === 'pedestal' && target.pedestalIndex !== undefined) {
       playStoneGrind(mutedRef.current);
       const { newlySolved, litCount } = world.rotatePedestal(target.pedestalIndex);
@@ -139,7 +146,7 @@ export function Newgrange3DModal({
       return;
     }
 
-    // 4. Collect the spinning 3D Solstice Sunstone Relic
+    // 3. Collect the spinning 3D Solstice Sunstone Relic
     if (target.kind === 'relic') {
       if (world.collectRelic()) {
         playRetroTorc(mutedRef.current);
@@ -149,7 +156,7 @@ export function Newgrange3DModal({
         setFocusedTarget(null);
       }
     }
-  }, [locMeta.relicId, locMeta.relicName, onEarnRelic, showNotice]);
+  }, [learningGate.lockedPrompt, locMeta.relicId, locMeta.relicName, onEarnRelic, showNotice]);
 
   // Keyboard bindings (WASD + Arrows to walk/turn, Q/E strafe, Space/Enter/F for A)
   useEffect(() => {
@@ -164,12 +171,12 @@ export function Newgrange3DModal({
       if (e.code === 'KeyQ') keysRef.current.strafeL = true;
       if (e.code === 'KeyE') keysRef.current.strafeR = true;
       if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') && !e.repeat) {
-        handleActionPress();
+        if (!dialogueOpenRef.current) {
+          handleActionPress();
+        }
       }
       if (e.code === 'Escape') {
-        if (dialogueOpenRef.current) {
-          setActiveDialogue(null);
-        } else {
+        if (!dialogueOpenRef.current) {
           onClose();
         }
       }
@@ -384,6 +391,8 @@ export function Newgrange3DModal({
   const handleResetRoom = () => {
     playRetroBump(muted);
     worldRef.current?.resetPuzzle();
+    briefingUnlockedRef.current = false;
+    setBriefingUnlocked(false);
     setSolsticeSolved(false);
     setActiveDialogue(null);
     setRelicCardOpen(false);
@@ -393,6 +402,8 @@ export function Newgrange3DModal({
   };
 
   const hasInteractiveFocus = Boolean(focusedTarget) && !activeDialogue && !relicCardOpen;
+  const focusedIsLocked =
+    !briefingUnlocked && Boolean(focusedTarget) && focusedTarget!.kind !== 'tablet';
 
   return (
     <div
@@ -464,8 +475,16 @@ export function Newgrange3DModal({
         </div>
 
         {/* Crisp Objective Strip */}
-        <div className="px-3 py-1 bg-[#101c36] border-b border-[#3a4f78] text-center text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] text-[#b8dcff] shrink-0">
-          {solsticeSolved
+        <div
+          className={`px-3 py-1 border-b text-center text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] shrink-0 ${
+            !briefingUnlocked
+              ? 'bg-[#2b1f06] border-[#f8cc28] text-[#ffe87c]'
+              : 'bg-[#101c36] border-[#3a4f78] text-[#b8dcff]'
+          }`}
+        >
+          {!briefingUnlocked
+            ? `★ ${learningGate.stepBanner}`
+            : solsticeSolved
             ? 'SOLSTICE CHAMBER ILLUMINATED! WALK TO THE NORTH BASIN AND PRESS A TO COLLECT THE SOLSTICE SUNSTONE!'
             : 'WALK THROUGH THE QUARTZ ENTRANCE & PASSAGE · DRAG TO LOOK · TURN THE BRONZE DISCS TO LIGHT THE NORTH BASIN!'}
         </div>
@@ -488,10 +507,16 @@ export function Newgrange3DModal({
               <div className="relative flex items-center justify-center">
                 {focusedTarget && (
                   <div
-                    className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 bg-[#000000]/90 border-2 border-[#f8cc28] text-[#fff6c4] text-[10px] sm:text-xs font-bold uppercase tracking-[0.05em]"
+                    className={`absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 bg-[#000000]/90 border-2 text-[10px] sm:text-xs font-bold uppercase tracking-[0.05em] ${
+                      focusedIsLocked
+                        ? 'border-[#ff9b42] text-[#ffd49e]'
+                        : 'border-[#f8cc28] text-[#fff6c4]'
+                    }`}
                     style={{ boxShadow: '2px 2px 0 #000000' }}
                   >
-                    A: {focusedTarget.buttonText} · {focusedTarget.label}
+                    {focusedIsLocked
+                      ? learningGate.lockedReticleHint
+                      : `A: ${focusedTarget.buttonText} · ${focusedTarget.label}`}
                   </div>
                 )}
                 <span
@@ -609,38 +634,31 @@ export function Newgrange3DModal({
               >
                 <span className="text-2xl sm:text-3xl font-bold leading-none">A</span>
                 <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] mt-0.5">
-                  {activeDialogue ? 'NEXT' : focusedTarget ? focusedTarget.buttonText : 'LOOK'}
+                  {activeDialogue
+                    ? 'NEXT'
+                    : focusedIsLocked
+                    ? 'LOCKED'
+                    : focusedTarget
+                    ? focusedTarget.buttonText
+                    : 'LOOK'}
                 </span>
               </button>
             </div>
           )}
 
-          {/* Classic NES Double-Bordered Stone Tablet Dialogue Overlay */}
+          {/* Anti-Skip Learning Gate Stone Tablet & Trial Unlock Box */}
           {activeDialogue && (
-            <div className="absolute inset-x-3 sm:inset-x-8 bottom-3 sm:bottom-5 z-30 flex justify-center">
-              <div
-                onClick={handleActionPress}
-                className="w-full max-w-[620px] bg-[#000000] px-4 py-3 sm:px-5 sm:py-4 text-left cursor-pointer"
-                style={{
-                  border: '2px solid #fcfcfc',
-                  outline: '2px solid #fcfcfc',
-                  outlineOffset: '-6px',
-                  boxShadow: '6px 6px 0 rgba(0,0,0,0.85)',
-                }}
-              >
-                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#f8cc28]">
-                  {activeDialogue.dialogue.speaker} ({activeDialogue.page + 1}/{activeDialogue.dialogue.lines.length})
-                </p>
-                <p className="mt-1.5 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
-                  {activeDialogue.dialogue.lines[activeDialogue.page]}
-                </p>
-                <div className="mt-2 flex justify-end">
-                  <span className="text-[11px] font-bold uppercase text-[#7dff8e]">
-                    {activeDialogue.page < activeDialogue.dialogue.lines.length - 1 ? 'PRESS A / TAP ▶' : 'CLOSE ▶'}
-                  </span>
-                </div>
-              </div>
-            </div>
+            <LearningDialogueBox
+              dialogue={activeDialogue.dialogue}
+              muted={muted}
+              requireUnlockCheck={
+                !briefingUnlocked && activeDialogue.targetId === learningGate.briefingTargetId
+              }
+              unlockCheck={learningGate.unlockCheck}
+              onUnlockSuccess={handleUnlockBriefing}
+              onClose={() => setActiveDialogue(null)}
+              bottomClassName="bottom-3 sm:bottom-5"
+            />
           )}
 
           {/* Glowing RPG Relic Card Celebration Modal */}

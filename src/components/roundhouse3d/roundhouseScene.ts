@@ -6,6 +6,7 @@ import {
   RoundhouseItemId,
   RoundhouseTextureLibrary,
 } from './roundhouseTextures';
+import { createBriefingVisual3D } from '../../utils/threeBriefingBeacon';
 
 export interface RoundhouseFocusedTarget {
   kind: 'npc' | 'tablet' | 'item' | 'hearth' | 'relic';
@@ -83,6 +84,7 @@ export interface Roundhouse3DWorld {
   pickupItem: (itemId: RoundhouseItemId) => ItemPickupResult;
   triggerForge: () => boolean;
   collectRelic: () => boolean;
+  setBriefingUnlocked: (unlocked: boolean) => void;
   resetRoom: () => void;
   update: (dt: number, elapsed: number, isMoving: boolean) => void;
   resize: (width: number, height: number) => void;
@@ -117,9 +119,8 @@ const DIALOGUES: Record<string, RpgDialogue> = {
     kind: 'tablet',
     speaker: 'ROUNDHOUSE LORE TABLET',
     lines: [
-      'CELTIC ROUNDHOUSE (~2,200 YEARS AGO): CIRCULAR WATTLE-AND-DAUB PLASTER WALLS, STOUT OAK POSTS, AND A STEEP THATCHED ROOF WITH A CENTRAL SMOKE HOLE.',
-      'SPEAK WITH THE CELTIC BLACKSMITH AND HEARTH COOK INSIDE TO DISCOVER WHICH 3 HISTORICAL ITEMS BELONG IN IRON AGE IRELAND.',
-      'COLLECT ONLY COPPER ORE, TIN INGOT, AND OATS SHEAF — AVOID THE 3 HISTORICAL DECOYS — THEN DELIVER THEM TO THE CENTRAL CAULDRON OR ANVIL!',
+      'CELTIC ROUNDHOUSE (~2,200 YEARS AGO): CIRCULAR WATTLE-AND-DAUB WALLS AND A THATCHED ROOF. IRON AGE CELTS MIXED COPPER AND TIN IN THE FIRE TO FORGE STRONG BRONZE CAULDRONS AND TOOLS!',
+      'SPEAK WITH THE BLACKSMITH AND HEARTH COOK INSIDE, COLLECT ONLY COPPER ORE, TIN INGOT, AND OATS SHEAF (AVOID THE 3 DECOYS), THEN DELIVER THEM TO THE CENTRAL CAULDRON!',
     ],
   },
 };
@@ -852,6 +853,13 @@ export function createRoundhouse3DWorld(container: HTMLElement): Roundhouse3DWor
     dialogue: DIALOGUES.door_tablet,
   });
 
+  // Pulsing golden STEP 1 beacon above the doorway Lore Tablet + shimmering seal in front of central hearth
+  const briefingVisual = createBriefingVisual3D({
+    beaconPos: { x: -2.3, y: 0, z: 4.7 },
+    sealPos: { x: 0, y: 1.5, z: 2.6, width: 3.8, height: 2.8 },
+  });
+  scene.add(briefingVisual.group);
+
   // =========================================================================
   // 6. SIX GLOWING DEDUCTION PUZZLE ITEMS (3 Historically Accurate + 3 Decoys)
   // =========================================================================
@@ -1296,6 +1304,7 @@ export function createRoundhouse3DWorld(container: HTMLElement): Roundhouse3DWor
     player.yaw = 0.0;
     player.pitch = -0.02;
     player.bobPhase = 0;
+    briefingVisual.setUnlocked(false);
   };
 
   const update = (dt: number, elapsed: number, isMoving: boolean) => {
@@ -1380,6 +1389,8 @@ export function createRoundhouse3DWorld(container: HTMLElement): Roundhouse3DWor
     }
     sAttr.needsUpdate = true;
 
+    briefingVisual.update(elapsed, dt);
+
     renderer.render(scene, camera);
   };
 
@@ -1393,6 +1404,7 @@ export function createRoundhouse3DWorld(container: HTMLElement): Roundhouse3DWor
   };
 
   const dispose = () => {
+    briefingVisual.dispose();
     for (const g of disposablesGeo) g.dispose();
     for (const m of disposablesMat) m.dispose();
     textures.dispose();
@@ -1426,6 +1438,7 @@ export function createRoundhouse3DWorld(container: HTMLElement): Roundhouse3DWor
     pickupItem,
     triggerForge,
     collectRelic,
+    setBriefingUnlocked: briefingVisual.setUnlocked,
     resetRoom,
     update,
     resize,

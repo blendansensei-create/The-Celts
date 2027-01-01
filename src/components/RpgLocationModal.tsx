@@ -48,8 +48,9 @@ import {
 import { RelicPixelIcon } from './rpg/RelicArtwork';
 import { getRpgBackingScale } from './rpg/crispCanvasText';
 import { NavanMemoryModal } from './rpg/NavanMemoryModal';
-import { CashelOghamModal, OghamGlyphSvg } from './rpg/CashelOghamModal';
-import { OGHAM_CIPHER_GLYPHS } from './rpg/cashelOghamData';
+import { CashelOghamModal } from './rpg/CashelOghamModal';
+import { getLearningGate } from '../data/learningGateData';
+import { LearningDialogueBox } from './LearningDialogueBox';
 import {
   playRetroBeacon,
   playRetroBonk,
@@ -261,6 +262,7 @@ function createRoomState(locationId: RpgLocationId): RpgRenderState {
 
   const state: RpgRenderState = {
     locationId,
+    briefingUnlocked: false,
     time: 0,
     player: basePlayer,
     walls,
@@ -390,7 +392,8 @@ export function RpgLocationModal({
 }: RpgLocationModalProps) {
   const [locationId, setLocationId] = useState<RpgLocationId>(initialLocationId);
   const [hearts, setHearts] = useState(3);
-  const [activeDialogue, setActiveDialogue] = useState<{ dialogue: RpgDialogue; page: number } | null>(null);
+  const [briefingUnlocked, setBriefingUnlocked] = useState(false);
+  const [activeDialogue, setActiveDialogue] = useState<{ targetId: string; dialogue: RpgDialogue } | null>(null);
   const [croaghQuizIdx, setCroaghQuizIdx] = useState<number | null>(null);
   const [navanMemoryOpen, setNavanMemoryOpen] = useState(false);
   const [cashelVaultOpen, setCashelVaultOpen] = useState(false);
@@ -411,6 +414,8 @@ export function RpgLocationModal({
   const stateRef = useRef<RpgRenderState>(createRoomState(initialLocationId));
   const lastPromptKeyRef = useRef<string>('');
   const heartsRef = useRef(3);
+  const briefingUnlockedRef = useRef(false);
+  const lockedNoticeCooldownRef = useRef(0);
   const mutedRef = useRef(muted);
   const dialogueOpenRef = useRef(false);
   const quizOpenRef = useRef(false);
@@ -512,9 +517,12 @@ export function RpgLocationModal({
   const loadLocation = useCallback((nextId: RpgLocationId) => {
     stateRef.current = createRoomState(nextId);
     heartsRef.current = 3;
+    briefingUnlockedRef.current = false;
+    lockedNoticeCooldownRef.current = 0;
     extraTimersRef.current = { cashelCycleCount: 0, spearId: 1 };
     setLocationId(nextId);
     setHearts(3);
+    setBriefingUnlocked(false);
     setActiveDialogue(null);
     setCroaghQuizIdx(null);
     setNavanMemoryOpen(false);
@@ -526,6 +534,18 @@ export function RpgLocationModal({
     lastPromptKeyRef.current = '';
     setFloatingPrompt(null);
   }, []);
+
+  const handleUnlockBriefing = useCallback(() => {
+    const s = stateRef.current;
+    if (s.briefingUnlocked) return;
+    s.briefingUnlocked = true;
+    briefingUnlockedRef.current = true;
+    setBriefingUnlocked(true);
+    spawnSmoke(s.player.x + s.player.w / 2, s.player.y + s.player.h / 2, '#f8cc28', 18, 86);
+    spawnSmoke(240, 130, '#7dff8e', 20, 92);
+    const gate = getLearningGate(s.locationId);
+    showNotice(gate.unlockCheck.successBanner);
+  }, [showNotice, spawnSmoke]);
 
   const damagePlayer = useCallback(
     (bypassInvuln = false) => {
@@ -602,16 +622,8 @@ export function RpgLocationModal({
       return;
     }
 
-    // 2. If NES dialogue is open, pressing A advances page or closes dialogue
+    // 2. While LearningDialogueBox is open, do NOT bypass its 1.5s anti-skip timer via touch A button
     if (dialogueOpenRef.current) {
-      playRetroBump(mutedRef.current);
-      setActiveDialogue((cur) => {
-        if (!cur) return null;
-        if (cur.page < cur.dialogue.lines.length - 1) {
-          return { ...cur, page: cur.page + 1 };
-        }
-        return null;
-      });
       return;
     }
 
@@ -619,20 +631,33 @@ export function RpgLocationModal({
     const p = s.player;
     const pcx = p.x + p.w / 2;
     const pcy = p.y + p.h / 2;
+    const gate = getLearningGate(s.locationId);
 
-    // 3. Check nearby NPCs or carved stone tablets first
+    // 3. Check nearby NPCs or carved stone tablets first (always accessible for reading!)
     for (const item of LOCATION_INTERACTABLES[s.locationId]) {
       const dist = Math.hypot(pcx - (item.x + item.w / 2), pcy - (item.y + item.h / 2));
       if (dist <= 36) {
+        if (item.id === 'cp_hermit' && !s.briefingUnlocked) {
+          playRetroBump(mutedRef.current);
+          showNotice(gate.lockedPrompt);
+          return;
+        }
         playRetroStart(mutedRef.current);
         if (item.id === 'cp_hermit' && !s.croaghQuizDone) {
           setQuizFeedback(null);
           setCroaghQuizIdx(0);
           return;
         }
-        setActiveDialogue({ dialogue: item.dialogue, page: 0 });
+        setActiveDialogue({ targetId: item.id, dialogue: item.dialogue });
         return;
       }
+    }
+
+    // 3b. Mandatory Learning Gate: keep puzzle objects & combat sealed until entrance briefing is passed!
+    if (!s.briefingUnlocked) {
+      playRetroBump(mutedRef.current);
+      showNotice(gate.lockedPrompt);
+      return;
     }
 
     // 4. Location 4: Rotate nearby stone mirror pedestal!
@@ -883,10 +908,20 @@ export function RpgLocationModal({
         }
       }
 
-      // Location 2: Classic Zelda-style push-block intent (walk firmly into a stone for 0.12s to slide it 1 tile)
+      // Location 2: Classic Zelda-style push-block intent (locked during Briefing Phase!)
       if (s.locationId === 'druids_gate') {
         const dg = s.druidsGate;
         if (pushedBlockTarget && pushedBlockDir && !pushedBlockTarget.sliding) {
+          if (!s.briefingUnlocked) {
+            if (lockedNoticeCooldownRef.current <= 0) {
+              lockedNoticeCooldownRef.current = 1.4;
+              playRetroBump(mutedRef.current);
+              showNotice(getLearningGate('druids_gate').lockedPrompt);
+            }
+            dg.pushIntentDir = null;
+            dg.pushIntentTimer = 0;
+            return;
+          }
           if (dg.pushIntentDir === pushedBlockDir) {
             dg.pushIntentTimer += dt;
           } else {
@@ -926,6 +961,9 @@ export function RpgLocationModal({
       if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
       if (p.swingTimer > 0) p.swingTimer = Math.max(0, p.swingTimer - dt);
       if (windSfxCooldownRef.current > 0) windSfxCooldownRef.current = Math.max(0, windSfxCooldownRef.current - dt);
+      if (lockedNoticeCooldownRef.current > 0) {
+        lockedNoticeCooldownRef.current = Math.max(0, lockedNoticeCooldownRef.current - dt);
+      }
 
       const paused =
         dialogueOpenRef.current ||
@@ -970,8 +1008,35 @@ export function RpgLocationModal({
         const pcx = p.x + p.w / 2;
         const pcy = p.y + p.h / 2;
 
-        // 2. Location 5 — Giant's Causeway: Pure 6-HP Multi-Phase Benandonner Boss Arena
-        if (s.locationId === 'causeway') {
+        // Safe-Entry State (isTrialUnlocked === false): notify gently if player walks up to a locked task object early
+        if (!s.briefingUnlocked && lockedNoticeCooldownRef.current <= 0) {
+          let nearLockedTask = false;
+          if (s.locationId === 'hill_of_tara') {
+            nearLockedTask = s.taraGauntlet.plates.some((pl) =>
+              overlaps(p.x + 2, p.y + 2, p.w - 4, p.h - 4, pl.x, pl.y, pl.w, pl.h)
+            );
+          } else if (s.locationId === 'causeway') {
+            nearLockedTask = pcy < 182;
+          } else if (s.locationId === 'navan') {
+            nearLockedTask = Math.hypot(pcx - 240, pcy - 128) < 34;
+          } else if (s.locationId === 'dun') {
+            nearLockedTask = s.dunFort.levers.some((lv) => Math.hypot(pcx - lv.x, pcy - lv.y) < 26);
+          } else if (s.locationId === 'uisneach') {
+            nearLockedTask = s.braziers.some((b) => Math.hypot(pcx - b.x, pcy - b.y) < 26);
+          } else if (s.locationId === 'croagh') {
+            nearLockedTask = pcy < 86;
+          } else if (s.locationId === 'cashel') {
+            nearLockedTask = Math.hypot(pcx - 240, pcy - 126) < 34;
+          }
+          if (nearLockedTask) {
+            lockedNoticeCooldownRef.current = 2.0;
+            playRetroBump(mutedRef.current);
+            showNotice(getLearningGate(s.locationId).lockedPrompt);
+          }
+        }
+
+        // 2. Location 5 — Giant's Causeway: Pure 6-HP Multi-Phase Benandonner Boss Arena (dormant during Briefing Phase!)
+        if (s.locationId === 'causeway' && s.briefingUnlocked) {
           const ben = s.ben;
           if (!s.causewayActive && !ben.defeated && p.y < 196) {
             s.causewayActive = true;
@@ -1143,8 +1208,8 @@ export function RpgLocationModal({
         // 3. Location 6 — Navan Fort / Emain Macha: Peaceful Celtic Memory Sanctuary (no boss AI)
 
 
-        // 4. Location 7 — Dún Aonghasa: 5s/1.5s/3s Atlantic Gale Cycle, Wall Shelter, Cliff Drop & Coastal Boars
-        if (s.locationId === 'dun') {
+        // 4. Location 7 — Dún Aonghasa: 5s/1.5s/3s Atlantic Gale Cycle, Wall Shelter, Cliff Drop & Coastal Boars (dormant during Briefing Phase!)
+        if (s.locationId === 'dun' && s.briefingUnlocked) {
           const dun = s.dunFort;
           if (dun.gateOpen && dun.gateProgress < 1) {
             dun.gateProgress = Math.min(1, dun.gateProgress + dt * 1.5);
@@ -1221,8 +1286,9 @@ export function RpgLocationModal({
           }
         }
 
-        // 4b. Locations 1-3 & 8-12 simulation update
+        // 4b. Locations 1-3 & 8-12 simulation update (paused during Briefing Phase so hazards/timers wait!)
         if (
+          s.briefingUnlocked &&
           s.locationId !== 'newgrange' &&
           s.locationId !== 'causeway' &&
           s.locationId !== 'navan' &&
@@ -1480,9 +1546,17 @@ export function RpgLocationModal({
           </div>
         </div>
 
-        {/* Crisp Objective Strip */}
-        <div className="px-3 py-1 bg-[#101c36] border-b border-[#3a4f78] text-center text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] text-[#b8dcff] shrink-0">
-          {locMeta.objectiveHint}
+        {/* Crisp Objective Strip (Highlights STEP 1 Briefing Phase until Trial Unlock Check is passed!) */}
+        <div
+          className={`px-3 py-1 border-b text-center text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] shrink-0 transition-colors ${
+            !briefingUnlocked
+              ? 'bg-[#2e2006] border-[#f8cc28] text-[#ffe875]'
+              : 'bg-[#101c36] border-[#3a4f78] text-[#b8dcff]'
+          }`}
+        >
+          {!briefingUnlocked
+            ? `★ ${getLearningGate(locationId).stepBanner}`
+            : locMeta.objectiveHint}
         </div>
 
         {/* 16:9 Hi-DPI Top-Down RPG Canvas Viewport (strict 16:9 fit — zero horizontal squishing!) */}
@@ -1745,56 +1819,20 @@ export function RpgLocationModal({
             />
           )}
 
-          {/* Classic NES Double-Bordered NPC / Stone Tablet Dialogue Overlay */}
+          {/* Mandatory Learning Gate Dialogue & Stone Tablet Overlay (1.5s anti-skip + 1-question unlock check) */}
           {activeDialogue && (
-            <div className="absolute inset-x-3 sm:inset-x-8 bottom-3 sm:bottom-5 z-30 flex justify-center">
-              <div
-                onClick={handleActionPress}
-                className="w-full max-w-[600px] bg-[#000000] px-4 py-3 sm:px-5 sm:py-4 text-left cursor-pointer"
-                style={{
-                  border: '2px solid #fcfcfc',
-                  outline: '2px solid #fcfcfc',
-                  outlineOffset: '-6px',
-                  boxShadow: '6px 6px 0 rgba(0,0,0,0.85)',
-                }}
-              >
-                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#f8cc28]">
-                  {activeDialogue.dialogue.speaker} ({activeDialogue.page + 1}/{activeDialogue.dialogue.lines.length})
-                </p>
-                <p className="mt-1.5 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
-                  {activeDialogue.dialogue.lines[activeDialogue.page]}
-                </p>
-                {activeDialogue.dialogue.oghamKeyLetters && activeDialogue.page === 0 && (
-                  <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5 bg-[#0c1528] border border-[#4a628a] px-3 py-2">
-                    {activeDialogue.dialogue.oghamKeyLetters.map((letter) => {
-                      const glyph = OGHAM_CIPHER_GLYPHS[letter];
-                      if (!glyph) return null;
-                      return (
-                        <div
-                          key={letter}
-                          className="flex items-center gap-2 px-2 py-1 bg-[#142038] border border-[#7c94bd]"
-                        >
-                          <OghamGlyphSvg glyph={glyph} className="w-8 h-11 shrink-0" />
-                          <div className="text-left">
-                            <p className="text-sm font-bold text-[#ffe875] leading-none">
-                              = {glyph.letter}
-                            </p>
-                            <p className="text-[9px] font-bold uppercase text-[#b8dcff] mt-0.5">
-                              {glyph.clueLabel}
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                <div className="mt-2 flex justify-end">
-                  <span className="text-[11px] font-bold uppercase text-[#7dff8e]">
-                    {activeDialogue.page < activeDialogue.dialogue.lines.length - 1 ? 'PRESS A / TAP ▶' : 'CLOSE ▶'}
-                  </span>
-                </div>
-              </div>
-            </div>
+            <LearningDialogueBox
+              dialogue={activeDialogue.dialogue}
+              muted={muted}
+              requireUnlockCheck={
+                !briefingUnlocked &&
+                activeDialogue.targetId === getLearningGate(locationId).briefingTargetId
+              }
+              unlockCheck={getLearningGate(locationId).unlockCheck}
+              onUnlockSuccess={handleUnlockBriefing}
+              onClose={() => setActiveDialogue(null)}
+              bottomClassName="bottom-3 sm:bottom-5"
+            />
           )}
 
           {/* Glowing RPG Relic Card Celebration Modal */}

@@ -30,6 +30,7 @@ import {
   fillTiledFloor,
 } from './pixelTextures';
 import { drawCrispBossHpBar, drawCrispLabelBox } from './crispCanvasText';
+import { getLearningGate } from '../../data/learningGateData';
 
 export type {
   CollectibleItem,
@@ -273,6 +274,7 @@ export interface PixelSmoke {
 
 export interface RpgRenderState {
   locationId: RpgLocationId;
+  briefingUnlocked: boolean;
   time: number;
   player: {
     x: number;
@@ -453,9 +455,128 @@ export function renderRpgFrame(ctx: CanvasRenderingContext2D, s: RpgRenderState)
     drawCrispBossHpBar(ctx, 'OTHERWORLD GUARDIAN', s.guardian.hp, s.guardian.maxHp);
   }
 
+  // Briefing Phase: shimmering golden seal on locked challenge & pulsing beacon above required NPC/tablet
+  if (!s.briefingUnlocked) {
+    drawBriefingSealAndBeacon(ctx, s);
+  }
+
   // Retro corner minimap (top-right)
   drawMinimap(ctx, s);
 
+  ctx.restore();
+}
+
+function drawBriefingSealAndBeacon(ctx: CanvasRenderingContext2D, s: RpgRenderState) {
+  const gate = getLearningGate(s.locationId);
+  const pulse = 0.5 + 0.5 * Math.sin(s.time * 4.5);
+  const fastBob = Math.round(Math.sin(s.time * 5.2) * 3.2);
+
+  // 1. Shimmering golden seal over dormant hazards / locked puzzle zones
+  ctx.save();
+  const drawSealRing = (cx: number, cy: number, rx: number, ry: number) => {
+    ctx.fillStyle = `rgba(248, 204, 40, ${0.11 + pulse * 0.08})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 232, 117, ${0.55 + pulse * 0.35})`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+
+  if (s.locationId === 'druids_gate') {
+    for (const b of s.druidsGate.blocks) {
+      drawSealRing(b.x + 12, b.y + 12, 16, 15);
+    }
+    drawSealRing(s.druidsGate.sentinel.x, s.druidsGate.sentinel.y, 18, 16);
+  } else if (s.locationId === 'hill_of_tara') {
+    for (const pl of s.taraGauntlet.plates) {
+      drawSealRing(pl.x + pl.w / 2, pl.y + pl.h / 2, 19, 19);
+    }
+    for (const sent of s.taraGauntlet.sentinels) {
+      drawSealRing(sent.x, sent.y, 18, 16);
+    }
+  } else if (s.locationId === 'causeway') {
+    drawSealRing(s.ben.x, s.ben.y, 32, 28);
+  } else if (s.locationId === 'navan') {
+    drawSealRing(240, 128, 30, 22);
+  } else if (s.locationId === 'dun') {
+    for (const lv of s.dunFort.levers) {
+      drawSealRing(lv.x, lv.y, 18, 16);
+    }
+    for (const boar of s.dunFort.boars) {
+      drawSealRing(boar.x + boar.w / 2, boar.y + boar.h / 2, 17, 13);
+    }
+  } else if (s.locationId === 'uisneach') {
+    for (const b of s.braziers) {
+      drawSealRing(b.x, b.y, 18, 16);
+    }
+  } else if (s.locationId === 'croagh') {
+    for (const rock of s.rollingRocks) {
+      drawSealRing(rock.x, rock.y, 13, 13);
+    }
+  } else if (s.locationId === 'cashel') {
+    drawSealRing(240, 126, 32, 24);
+  }
+
+  // 2. Tall pulsing golden beacon & bouncing downward arrow directly above the required NPC/tablet
+  const target = LOCATION_INTERACTABLES[s.locationId].find(
+    (item) => item.id === gate.briefingTargetId
+  );
+  if (target) {
+    const tx = target.x + target.w / 2;
+    const ty = target.y;
+
+    // Tall vertical golden sky-beam so pupils spot the Entrance NPC / Tablet immediately
+    const beamTop = Math.max(8, ty - 68);
+    const beamHeight = ty + target.h - beamTop;
+    const grad = ctx.createLinearGradient(tx, beamTop, tx, ty + target.h);
+    grad.addColorStop(0, 'rgba(255, 232, 117, 0)');
+    grad.addColorStop(0.45, `rgba(255, 224, 96, ${0.22 + pulse * 0.16})`);
+    grad.addColorStop(1, `rgba(248, 204, 40, ${0.38 + pulse * 0.2})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(px(tx - 13), px(beamTop), 26, beamHeight);
+
+    // Bright inner beam core
+    ctx.fillStyle = `rgba(255, 248, 196, ${0.2 + pulse * 0.18})`;
+    ctx.fillRect(px(tx - 4), px(beamTop + 12), 8, Math.max(10, beamHeight - 12));
+
+    // Pulsing floor halo beneath required NPC/tablet
+    ctx.strokeStyle = `rgba(255, 232, 117, ${0.6 + pulse * 0.4})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(tx, ty + target.h - 1, 15 + pulse * 4, 6.5 + pulse * 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Bouncing golden arrow pointer above head
+    const arrowY = ty - 14 + fastBob;
+    ctx.fillStyle = '#070a10';
+    ctx.beginPath();
+    ctx.moveTo(tx, arrowY + 9);
+    ctx.lineTo(tx - 9, arrowY - 2);
+    ctx.lineTo(tx + 9, arrowY - 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#f8cc28';
+    ctx.beginPath();
+    ctx.moveTo(tx, arrowY + 7);
+    ctx.lineTo(tx - 7, arrowY - 1);
+    ctx.lineTo(tx + 7, arrowY - 1);
+    ctx.closePath();
+    ctx.fill();
+
+    drawCrispLabelBox(ctx, tx, arrowY - 11, 'STEP 1 · [A]', {
+      fontSize: 14,
+      textColor: '#ffe875',
+      borderColor: '#f8cc28',
+      padX: 8,
+      padY: 3,
+    });
+  }
   ctx.restore();
 }
 

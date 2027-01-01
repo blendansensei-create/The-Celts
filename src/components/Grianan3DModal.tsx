@@ -33,6 +33,8 @@ import {
 } from '../utils/retroAudio';
 import { setMusicLowHealth } from '../utils/chiptuneEngine';
 import { NowPlayingLabel } from './NowPlayingLabel';
+import { getLearningGate } from '../data/learningGateData';
+import { LearningDialogueBox } from './LearningDialogueBox';
 
 interface Grianan3DModalProps {
   muted: boolean;
@@ -70,13 +72,15 @@ export function Grianan3DModal({
   const [inCourtyard, setInCourtyard] = useState(false);
 
   const [focusedTarget, setFocusedTarget] = useState<GriananFocusedTarget | null>(null);
-  const [activeDialogue, setActiveDialogue] = useState<{ dialogue: RpgDialogue; page: number } | null>(null);
+  const [activeDialogue, setActiveDialogue] = useState<{ targetId: string; dialogue: RpgDialogue } | null>(null);
+  const [briefingUnlocked, setBriefingUnlocked] = useState(false);
   const [relicCardOpen, setRelicCardOpen] = useState(false);
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const [padActive, setPadActive] = useState({ up: false, down: false, left: false, right: false, a: false });
 
   const heartsRef = useRef(3);
   const invulnUntilRef = useRef(0);
+  const briefingUnlockedRef = useRef(false);
   const dialogueOpenRef = useRef(false);
   const relicOpenRef = useRef(false);
   const focusedRef = useRef<GriananFocusedTarget | null>(null);
@@ -120,12 +124,22 @@ export function Grianan3DModal({
 
   const locMeta = getRpgLocation('grianan');
   const nextLoc = getRpgLocation('croagh');
+  const learningGate = getLearningGate('grianan');
+
+  const handleUnlockBriefing = useCallback(() => {
+    briefingUnlockedRef.current = true;
+    setBriefingUnlocked(true);
+    worldRef.current?.setBriefingUnlocked(true);
+    showNotice(learningGate.unlockCheck.successBanner, 3800);
+  }, [learningGate.unlockCheck.successBanner, showNotice]);
 
   const performFortReset = useCallback(
     (bannerMsg: string) => {
       worldRef.current?.resetFort();
       heartsRef.current = 3;
       invulnUntilRef.current = 0;
+      briefingUnlockedRef.current = false;
+      setBriefingUnlocked(false);
       setHearts(3);
       setInvulnActive(false);
       setHurtFlash(false);
@@ -148,33 +162,28 @@ export function Grianan3DModal({
   }, []);
 
   const handleActionPress = useCallback(() => {
-    if (relicOpenRef.current) return;
-
-    // 1. Advance or close active Chieftain / Stone Tablet dialogue
-    if (dialogueOpenRef.current) {
-      playRetroBump(mutedRef.current);
-      setActiveDialogue((cur) => {
-        if (!cur) return null;
-        if (cur.page < cur.dialogue.lines.length - 1) {
-          return { ...cur, page: cur.page + 1 };
-        }
-        return null;
-      });
-      return;
-    }
+    // Anti-skip: LearningDialogueBox handles reading delay & Trial Unlock check
+    if (relicOpenRef.current || dialogueOpenRef.current) return;
 
     const world = worldRef.current;
     if (!world) return;
     const target = focusedRef.current;
 
-    // 2. Talk to Northern Chieftain or read Mossy Ogham Tablet
+    // 1. Talk to Northern Chieftain or read Mossy Ogham Tablet
     if ((target?.kind === 'npc' || target?.kind === 'tablet') && target.dialogue) {
       playRetroStart(mutedRef.current);
-      setActiveDialogue({ dialogue: target.dialogue, page: 0 });
+      setActiveDialogue({ targetId: target.id, dialogue: target.dialogue });
       return;
     }
 
-    // 3. Collect one of the 3 glowing Ogham Keystones
+    // Mandatory Learning Gate: keep keystones, altar, boars & relic sealed until Chieftain briefing passes
+    if (!briefingUnlockedRef.current) {
+      playRetroBump(mutedRef.current);
+      showNotice(learningGate.lockedPrompt, 3200);
+      return;
+    }
+
+    // 2. Collect one of the 3 glowing Ogham Keystones
     if (target?.kind === 'keystone' && target.keystoneIndex !== undefined) {
       const res = world.collectKeystone(target.keystoneIndex);
       if (res.collected) {
@@ -191,7 +200,7 @@ export function Grianan3DModal({
       return;
     }
 
-    // 4. Activate the Central Summit Altar with all 3 Ogham Keystones
+    // 3. Activate the Central Summit Altar with all 3 Ogham Keystones
     if (target?.kind === 'altar') {
       if (world.activateAltar()) {
         playRetroStageClear(mutedRef.current);
@@ -206,7 +215,7 @@ export function Grianan3DModal({
       return;
     }
 
-    // 5. Collect the spinning 3D Aileach Sun Brooch Relic
+    // 4. Collect the spinning 3D Aileach Sun Brooch Relic
     if (target?.kind === 'relic') {
       if (world.collectRelic()) {
         playRetroTorc(mutedRef.current);
@@ -218,7 +227,7 @@ export function Grianan3DModal({
       return;
     }
 
-    // 6. Swing Celtic Staff to bonk back a Wild Boar!
+    // 5. Swing Celtic Staff to bonk back a Wild Boar!
     if (target?.kind === 'boar' || world.playerInCourtyard) {
       triggerStaffSwipeVisual();
       playRetroSwing(mutedRef.current);
@@ -227,7 +236,7 @@ export function Grianan3DModal({
         showNotice('BONK! WILD BOAR KNOCKED BACK & STUNNED!', 2000);
       }
     }
-  }, [locMeta.relicId, onEarnRelic, showNotice, triggerStaffSwipeVisual]);
+  }, [learningGate.lockedPrompt, locMeta.relicId, onEarnRelic, showNotice, triggerStaffSwipeVisual]);
 
   // Keyboard bindings (WASD + Arrows to walk/turn, Q/E strafe, Space/Enter/F for A)
   useEffect(() => {
@@ -242,12 +251,12 @@ export function Grianan3DModal({
       if (e.code === 'KeyQ') keysRef.current.strafeL = true;
       if (e.code === 'KeyE') keysRef.current.strafeR = true;
       if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') && !e.repeat) {
-        handleActionPress();
+        if (!dialogueOpenRef.current) {
+          handleActionPress();
+        }
       }
       if (e.code === 'Escape') {
-        if (dialogueOpenRef.current) {
-          setActiveDialogue(null);
-        } else {
+        if (!dialogueOpenRef.current) {
           onClose();
         }
       }
@@ -360,7 +369,9 @@ export function Grianan3DModal({
       }
 
       const playerInvuln = now < invulnUntilRef.current;
-      const events = world.update(dt, elapsed, isMoving, playerInvuln, paused);
+      // Keep Wild Boars & floor pressure plate dormant during the calm Briefing Phase!
+      const hazardsPaused = paused || !briefingUnlockedRef.current;
+      const events = world.update(dt, elapsed, isMoving, playerInvuln, hazardsPaused);
 
       if (events.boarGrunt) {
         playRetroBump(mutedRef.current);
@@ -380,7 +391,7 @@ export function Grianan3DModal({
         playRetroBonk(mutedRef.current);
       }
 
-      if (events.playerHit && !paused) {
+      if (events.playerHit && !hazardsPaused) {
         playRetroHurt(mutedRef.current);
         invulnUntilRef.current = now + 1500;
         setInvulnActive(true);
@@ -526,11 +537,18 @@ export function Grianan3DModal({
   };
 
   const hasInteractiveFocus = Boolean(focusedTarget) && !activeDialogue && !relicCardOpen;
+  const focusedIsLocked =
+    !briefingUnlocked &&
+    Boolean(focusedTarget) &&
+    focusedTarget!.kind !== 'npc' &&
+    focusedTarget!.kind !== 'tablet';
   const actionLabel = activeDialogue
     ? 'NEXT'
+    : focusedIsLocked
+    ? 'LOCKED'
     : focusedTarget
     ? focusedTarget.buttonText
-    : inCourtyard
+    : briefingUnlocked && inCourtyard
     ? 'STAFF'
     : 'LOOK';
 
@@ -614,9 +632,17 @@ export function Grianan3DModal({
         </div>
 
         {/* Crisp Objective & Ogham Keystones Counter Strip */}
-        <div className="px-3 py-1 bg-[#102438] border-b border-[#3a688a] flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] text-[#ccebff] shrink-0">
+        <div
+          className={`px-3 py-1 border-b flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] shrink-0 ${
+            !briefingUnlocked
+              ? 'bg-[#2b1f06] border-[#f8cc28] text-[#ffe87c]'
+              : 'bg-[#102438] border-[#3a688a] text-[#ccebff]'
+          }`}
+        >
           <span className="truncate">
-            {altarActivated
+            {!briefingUnlocked
+              ? `★ ${learningGate.stepBanner}`
+              : altarActivated
               ? 'SUMMIT ALTAR LIT! PRESS A AT THE CENTER TO CLAIM THE AILEACH SUN BROOCH!'
               : keystoneCount === 3
               ? 'ALL 3 KEYSTONES FOUND! BRING THEM TO THE CENTRAL SUMMIT ALTAR & PRESS A!'
@@ -696,10 +722,16 @@ export function Grianan3DModal({
               <div className="relative flex items-center justify-center">
                 {focusedTarget && (
                   <div
-                    className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 bg-[#000000]/92 border-2 border-[#f4c64f] text-[#fff6c4] text-[10px] sm:text-xs font-bold uppercase tracking-[0.05em]"
+                    className={`absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 bg-[#000000]/92 border-2 text-[10px] sm:text-xs font-bold uppercase tracking-[0.05em] ${
+                      focusedIsLocked
+                        ? 'border-[#ff9b42] text-[#ffd49e]'
+                        : 'border-[#f4c64f] text-[#fff6c4]'
+                    }`}
                     style={{ boxShadow: '2px 2px 0 #000000' }}
                   >
-                    A: {focusedTarget.buttonText} · {focusedTarget.label}
+                    {focusedIsLocked
+                      ? learningGate.lockedReticleHint
+                      : `A: ${focusedTarget.buttonText} · ${focusedTarget.label}`}
                   </div>
                 )}
                 <span
@@ -825,32 +857,19 @@ export function Grianan3DModal({
             </div>
           )}
 
-          {/* Classic NES Double-Bordered Chieftain & Stone Tablet Dialogue Box */}
+          {/* Anti-Skip Learning Gate Chieftain & Stone Tablet Dialogue Box */}
           {activeDialogue && (
-            <div className="absolute inset-x-3 sm:inset-x-8 bottom-3 sm:bottom-5 z-30 flex justify-center">
-              <div
-                onClick={handleActionPress}
-                className="w-full max-w-[620px] bg-[#000000] px-4 py-3 sm:px-5 sm:py-4 text-left cursor-pointer"
-                style={{
-                  border: '2px solid #fcfcfc',
-                  outline: '2px solid #fcfcfc',
-                  outlineOffset: '-6px',
-                  boxShadow: '6px 6px 0 rgba(0,0,0,0.85)',
-                }}
-              >
-                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#f4c64f]">
-                  {activeDialogue.dialogue.speaker} ({activeDialogue.page + 1}/{activeDialogue.dialogue.lines.length})
-                </p>
-                <p className="mt-1.5 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
-                  {activeDialogue.dialogue.lines[activeDialogue.page]}
-                </p>
-                <div className="mt-2 flex justify-end">
-                  <span className="text-[11px] font-bold uppercase text-[#7dff8e]">
-                    {activeDialogue.page < activeDialogue.dialogue.lines.length - 1 ? 'PRESS A / TAP ▶' : 'CLOSE ▶'}
-                  </span>
-                </div>
-              </div>
-            </div>
+            <LearningDialogueBox
+              dialogue={activeDialogue.dialogue}
+              muted={muted}
+              requireUnlockCheck={
+                !briefingUnlocked && activeDialogue.targetId === learningGate.briefingTargetId
+              }
+              unlockCheck={learningGate.unlockCheck}
+              onUnlockSuccess={handleUnlockBriefing}
+              onClose={() => setActiveDialogue(null)}
+              bottomClassName="bottom-3 sm:bottom-5"
+            />
           )}
 
           {/* Glowing RPG Relic Card Celebration Modal */}

@@ -5,6 +5,7 @@ import {
   createGriananTextures,
   GriananTextureLibrary,
 } from './griananTextures';
+import { createBriefingVisual3D } from '../../utils/threeBriefingBeacon';
 
 export interface GriananFocusedTarget {
   kind: 'npc' | 'tablet' | 'keystone' | 'altar' | 'boar' | 'relic';
@@ -87,6 +88,7 @@ export interface Grianan3DWorld {
   activateAltar: () => boolean;
   bonkNearestBoar: () => boolean;
   collectRelic: () => boolean;
+  setBriefingUnlocked: (unlocked: boolean) => void;
   resetFort: () => void;
   update: (
     dt: number,
@@ -110,9 +112,8 @@ const DIALOGUES: Record<'chieftain' | 'tablet', RpgDialogue> = {
     kind: 'npc',
     speaker: 'NORTHERN CHIEFTAIN',
     lines: [
-      'FAILTE TO GRIANÁN OF AILEACH! YOU STAND AT THE ROYAL HILLTOP FORTRESS OF THE NORTHERN UÍ NÉILL KINGS OF DONEGAL!',
-      'OUR MASONS BUILT THESE MASSIVE DRY-STONE WALLS WITHOUT A DROP OF MORTAR — HIGH ABOVE LOUGH SWILLY AND LOUGH FOYLE SO WATCHMEN COULD SPOT RAIDERS MILES AWAY!',
-      'MIND THE WILD BOARS PATROLLING THE COURTYARD! READ THE CARVED STONE TABLET INSIDE TO UNLOCK THE AILEACH SUN BROOCH!',
+      'FÁILTE TO GRIANÁN OF AILEACH — ROYAL HILLTOP FORTRESS OF THE NORTHERN UÍ NÉILL KINGS! OUR MASONS BUILT THESE MASSIVE DRY-STONE WALLS WITHOUT A DROP OF MORTAR!',
+      'MIND THE WILD BOARS PATROLLING THE COURTYARD! FIND ALL 3 OGHAM KEYSTONES AND READ THE STONE TABLET INSIDE TO UNLOCK THE AILEACH SUN BROOCH!',
     ],
   },
   tablet: {
@@ -653,6 +654,13 @@ export function createGrianan3DWorld(container: HTMLElement): Grianan3DWorld {
   scene.add(tabletGroup);
   circleColliders.push({ x: 2.85, z: 7.25, r: 0.45 });
 
+  // Pulsing golden STEP 1 beacon above the Northern Chieftain + shimmering golden seal across fort gateway
+  const briefingVisual = createBriefingVisual3D({
+    beaconPos: { x: -2.55, y: 0, z: 13.8 },
+    sealPos: { x: 0, y: 1.5, z: 10.35, width: 2.8, height: 2.8 },
+  });
+  scene.add(briefingVisual.group);
+
   // =========================================================================
   // 8. THREE GLOWING OGHAM KEYSTONES
   // =========================================================================
@@ -1162,6 +1170,7 @@ export function createGrianan3DWorld(container: HTMLElement): Grianan3DWorld {
     player.yaw = 0.0;
     player.pitch = -0.02;
     player.bobPhase = 0;
+    briefingVisual.setUnlocked(false);
   };
 
   const update = (
@@ -1380,6 +1389,8 @@ export function createGrianan3DWorld(container: HTMLElement): Grianan3DWorld {
       }
     }
 
+    briefingVisual.update(elapsed, dt);
+
     renderer.render(scene, camera);
     return events;
   };
@@ -1394,6 +1405,7 @@ export function createGrianan3DWorld(container: HTMLElement): Grianan3DWorld {
   };
 
   const dispose = () => {
+    briefingVisual.dispose();
     for (const c of rubbleChunks) scene.remove(c.mesh);
     rubbleChunks.length = 0;
     for (const p of dustParticles) scene.remove(p.sprite);
@@ -1438,6 +1450,7 @@ export function createGrianan3DWorld(container: HTMLElement): Grianan3DWorld {
     activateAltar,
     bonkNearestBoar,
     collectRelic,
+    setBriefingUnlocked: briefingVisual.setUnlocked,
     resetFort,
     update,
     resize,

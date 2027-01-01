@@ -1,0 +1,399 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Lock, Sparkles, Unlock } from 'lucide-react';
+import { RpgDialogue } from './rpg/rpgData';
+import { LearningGateUnlockQuestion } from '../data/learningGateData';
+import { OGHAM_CIPHER_GLYPHS } from './rpg/cashelOghamData';
+import {
+  playRetroBeacon,
+  playRetroBump,
+  playRetroStart,
+  playRetroTorc,
+} from '../utils/retroAudio';
+
+const ANTI_SKIP_MS = 2000;
+const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
+
+interface LearningDialogueBoxProps {
+  dialogue: RpgDialogue;
+  muted: boolean;
+  /** True when this dialogue is the room's mandatory entrance briefing AND the trial is still locked */
+  requireUnlockCheck: boolean;
+  unlockCheck?: LearningGateUnlockQuestion;
+  onUnlockSuccess?: () => void;
+  onClose: () => void;
+  /** Extra bottom margin class when sitting above touch controls */
+  bottomClassName?: string;
+}
+
+/**
+ * Shared retro 16-bit Dialogue & Stone Tablet Box with:
+ * - Clean reveal + 2-second anti-skip reading lock on EVERY page (prevents mashing A/Space)
+ * - Optional 1-question "Trial Unlock" check on the final page of mandatory entrance briefings
+ * - Zero-penalty wrong answer ("Not quite! Have another quick read.") returning to page 1
+ */
+export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
+  dialogue,
+  muted,
+  requireUnlockCheck,
+  unlockCheck,
+  onUnlockSuccess,
+  onClose,
+  bottomClassName = 'bottom-2',
+}) => {
+  const [page, setPage] = useState(0);
+  const [mode, setMode] = useState<'reading' | 'quiz' | 'unlocked'>('reading');
+  const [readReady, setReadReady] = useState(false);
+  const [readProgress, setReadProgress] = useState(0);
+  const [rereadNotice, setRereadNotice] = useState<string | null>(null);
+  const [readCycleKey, setReadCycleKey] = useState(0);
+
+  // Reset state cleanly if a different dialogue opens
+  useEffect(() => {
+    setPage(0);
+    setMode('reading');
+    setRereadNotice(null);
+    setReadCycleKey((k) => k + 1);
+  }, [dialogue]);
+
+  // 1.5-second anti-skip reading timer on every page
+  useEffect(() => {
+    if (mode !== 'reading') return;
+    setReadReady(false);
+    setReadProgress(0);
+    const start = performance.now();
+
+    const interval = window.setInterval(() => {
+      const elapsed = performance.now() - start;
+      const pct = Math.min(100, (elapsed / ANTI_SKIP_MS) * 100);
+      setReadProgress(pct);
+      if (elapsed >= ANTI_SKIP_MS) {
+        setReadReady(true);
+        window.clearInterval(interval);
+      }
+    }, 50);
+
+    return () => window.clearInterval(interval);
+  }, [dialogue, page, mode, readCycleKey]);
+
+  const isLastPage = page >= dialogue.lines.length - 1;
+  const currentLine = dialogue.lines[Math.min(page, dialogue.lines.length - 1)] ?? '';
+
+  // Subtle progressive character reveal during the first ~700ms of the 1.5s reading window
+  const revealFraction = readReady ? 1 : Math.min(1, readProgress / 46);
+  const visibleChars = Math.max(1, Math.ceil(currentLine.length * revealFraction));
+  const displayedLine = revealFraction >= 0.99 ? currentLine : currentLine.slice(0, visibleChars);
+
+  const handleAdvance = useCallback(() => {
+    if (mode !== 'reading') return;
+    if (!readReady) {
+      return;
+    }
+    setRereadNotice(null);
+    if (!isLastPage) {
+      playRetroStart(muted);
+      setPage((p) => p + 1);
+    } else if (requireUnlockCheck && unlockCheck) {
+      playRetroStart(muted);
+      setMode('quiz');
+    } else {
+      playRetroStart(muted);
+      onClose();
+    }
+  }, [isLastPage, mode, muted, onClose, readReady, requireUnlockCheck, unlockCheck]);
+
+  const handlePickOption = useCallback(
+    (idx: number) => {
+      if (mode !== 'quiz' || !unlockCheck) return;
+      if (idx === unlockCheck.correctIndex) {
+        playRetroBeacon(muted);
+        window.setTimeout(() => playRetroTorc(muted), 120);
+        setMode('unlocked');
+        onUnlockSuccess?.();
+        window.setTimeout(() => {
+          onClose();
+        }, 1050);
+      } else {
+        // Gentle retry: NO heart lost — returns to page 0 so the pupil re-reads the fact!
+        playRetroBump(muted);
+        setRereadNotice('NOT QUITE! HAVE ANOTHER QUICK READ.');
+        setPage(0);
+        setMode('reading');
+        setReadCycleKey((k) => k + 1);
+      }
+    },
+    [mode, muted, onClose, onUnlockSuccess, unlockCheck]
+  );
+
+  // Capture Space / Enter / KeyA / KeyE / 1-3 while dialogue is open so players can't mash past the 1.5s lock
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (mode === 'reading') {
+        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') {
+          e.preventDefault();
+          e.stopPropagation();
+          handleAdvance();
+        }
+      } else if (mode === 'quiz') {
+        if (e.key === '1' || e.key === '2' || e.key === '3') {
+          e.preventDefault();
+          e.stopPropagation();
+          handlePickOption(Number(e.key) - 1);
+        } else if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [handleAdvance, handlePickOption, mode]);
+
+  const borderColor =
+    mode === 'unlocked'
+      ? '#7dff8e'
+      : mode === 'quiz'
+      ? '#f8cc28'
+      : dialogue.kind === 'tablet'
+      ? '#56d8ff'
+      : '#f8cc28';
+
+  return (
+    <div
+      className={`absolute inset-x-2 sm:inset-x-4 ${bottomClassName} z-30 bg-[#050814]/97 px-3.5 py-3 animate-pop-in`}
+      style={{
+        border: '3px solid #fcfcfc',
+        outline: `2px solid ${borderColor}`,
+        outlineOffset: '-6px',
+        boxShadow: '0 8px 26px rgba(0,0,0,0.85), 5px 5px 0 #000000',
+        fontFamily: nesFont,
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={dialogue.speaker}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {/* Header Row */}
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {mode === 'quiz' ? (
+            <Lock className="w-3.5 h-3.5 text-[#f8cc28] shrink-0" />
+          ) : mode === 'unlocked' ? (
+            <Unlock className="w-3.5 h-3.5 text-[#7dff8e] shrink-0" />
+          ) : null}
+          <span
+            className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.06em] truncate"
+            style={{ color: borderColor }}
+          >
+            {mode === 'quiz'
+              ? 'TRIAL UNLOCK CHECK · ANSWER TO BEGIN'
+              : mode === 'unlocked'
+              ? 'TRIAL UNSEALED!'
+              : `${dialogue.kind === 'tablet' ? '📜 ' : ''}${dialogue.speaker}`}
+          </span>
+        </div>
+
+        <span className="text-[10px] font-bold uppercase text-[#9fb8d8] shrink-0">
+          {mode === 'quiz'
+            ? '1 QUESTION'
+            : mode === 'unlocked'
+            ? 'READY!'
+            : `PAGE ${page + 1}/${dialogue.lines.length}`}
+        </span>
+      </div>
+
+      {/* Gentle re-read banner when the pupil picked a wrong unlock option */}
+      {mode === 'reading' && rereadNotice && (
+        <div className="mb-2 px-2.5 py-1.5 bg-[#3d2608] border-2 border-[#f8cc28] text-[#ffe680] text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em]">
+          ★ {rereadNotice}
+        </div>
+      )}
+
+      {/* MODE 1: READING PAGE WITH 1.5s ANTI-SKIP LOCK */}
+      {mode === 'reading' && (
+        <>
+          <p className="text-[11px] sm:text-[13px] font-bold leading-relaxed text-[#fcfcfc] uppercase min-h-[38px]">
+            {displayedLine}
+          </p>
+
+          {/* Optional carved Ogham Cipher visual strip (used by Rock of Cashel Key Stones) */}
+          {dialogue.oghamKeyLetters && dialogue.oghamKeyLetters.length > 0 && (
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {dialogue.oghamKeyLetters.map((letter) => {
+                const glyph = OGHAM_CIPHER_GLYPHS[letter];
+                if (!glyph) return null;
+                return (
+                  <div
+                    key={letter}
+                    className="flex items-center justify-center gap-2.5 bg-[#101c33] border-2 border-[#7cf0ff] px-2 py-1.5"
+                  >
+                    <svg
+                      viewBox="0 0 36 44"
+                      className="w-8 h-10 shrink-0"
+                      aria-label={`Ogham notch pattern for ${letter}`}
+                    >
+                      <line
+                        x1="18"
+                        y1="3"
+                        x2="18"
+                        y2="41"
+                        stroke="#ffe066"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                      />
+                      {Array.from({ length: glyph.count }).map((_, idx) => {
+                        const spacing = glyph.count === 4 ? 7 : 8.5;
+                        const startY = 22 - ((glyph.count - 1) * spacing) / 2;
+                        const y = startY + idx * spacing;
+                        if (glyph.side === 'right') {
+                          return (
+                            <line
+                              key={idx}
+                              x1="18"
+                              y1={y}
+                              x2="31"
+                              y2={y}
+                              stroke="#7cf0ff"
+                              strokeWidth="3"
+                              strokeLinecap="round"
+                            />
+                          );
+                        }
+                        if (glyph.side === 'left') {
+                          return (
+                            <line
+                              key={idx}
+                              x1="5"
+                              y1={y}
+                              x2="18"
+                              y2={y}
+                              stroke="#7cf0ff"
+                              strokeWidth="3"
+                              strokeLinecap="round"
+                            />
+                          );
+                        }
+                        if (glyph.side === 'across') {
+                          return (
+                            <line
+                              key={idx}
+                              x1="7"
+                              y1={y}
+                              x2="29"
+                              y2={y}
+                              stroke="#7cf0ff"
+                              strokeWidth="3"
+                              strokeLinecap="round"
+                            />
+                          );
+                        }
+                        return (
+                          <line
+                            key={idx}
+                            x1="7"
+                            y1={y + 4}
+                            x2="29"
+                            y2={y - 4}
+                            stroke="#7cf0ff"
+                            strokeWidth="3"
+                            strokeLinecap="round"
+                          />
+                        );
+                      })}
+                    </svg>
+                    <div className="text-left leading-tight">
+                      <p className="text-sm sm:text-base font-bold text-[#ffe066]">= {letter}</p>
+                      <p className="text-[9px] font-bold text-[#b8f0ff] uppercase">
+                        {glyph.clueLabel}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Footer with 1.5s reading progress bar & anti-skip button */}
+          <div className="mt-2.5 flex items-center justify-between gap-3">
+            <div className="flex-1 min-w-0">
+              {!readReady ? (
+                <div className="flex flex-col gap-1">
+                  <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#ffd97d]">
+                    READ CAREFULLY...
+                  </span>
+                  <div className="h-1.5 w-full max-w-[190px] bg-[#162238] border border-[#3e567d] overflow-hidden">
+                    <div
+                      className="h-full bg-[#f8cc28] transition-[width] duration-75"
+                      style={{ width: `${readProgress}%` }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#7dff8e]">
+                  {isLastPage && requireUnlockCheck
+                    ? 'READY FOR YOUR 1-QUESTION UNLOCK CHECK!'
+                    : 'PRESS CONTINUE OR SPACE TO PROCEED'}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={!readReady}
+              onClick={handleAdvance}
+              className={`shrink-0 px-3.5 py-2 border-2 text-[11px] font-bold uppercase tracking-[0.04em] transition-colors ${
+                readReady
+                  ? isLastPage && requireUnlockCheck
+                    ? 'bg-[#c98f16] hover:bg-[#e3a51d] border-[#fcfcfc] text-[#050814] cursor-pointer'
+                    : 'bg-[#007c2c] hover:bg-[#009c38] border-[#fcfcfc] text-[#fcfcfc] cursor-pointer'
+                  : 'bg-[#1a2234] border-[#52607a] text-[#8090ad] cursor-not-allowed opacity-80'
+              }`}
+            >
+              {!readReady
+                ? 'READING...'
+                : !isLastPage
+                ? 'NEXT ▶'
+                : requireUnlockCheck
+                ? 'TRIAL UNLOCK ▶'
+                : 'CONTINUE ▶'}
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* MODE 2: 1-QUESTION "TRIAL UNLOCK" CHECK (3 MULTIPLE-CHOICE BUTTONS) */}
+      {mode === 'quiz' && unlockCheck && (
+        <div>
+          <p className="text-[11px] sm:text-[13px] font-bold leading-snug text-[#fff6cf] uppercase mb-2.5">
+            {unlockCheck.question}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {unlockCheck.options.map((opt, idx) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => handlePickOption(idx)}
+                className="min-h-[42px] px-2.5 py-2 bg-[#142342] hover:bg-[#1f396b] active:bg-[#2a4d8f] border-2 border-[#7cf0ff] hover:border-[#f8cc28] text-[#fcfcfc] text-[10px] sm:text-[11px] font-bold uppercase text-left sm:text-center leading-snug cursor-pointer transition-colors"
+              >
+                <span className="text-[#f8cc28] mr-1">{idx + 1}.</span>
+                {opt}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[9px] sm:text-[10px] font-bold uppercase text-[#9fb8d8]">
+            NO HEARTS LOST FOR TRYING — ANSWER CORRECTLY TO UNSEAL THE TRIAL!
+          </p>
+        </div>
+      )}
+
+      {/* MODE 3: BRIEF UNLOCK CELEBRATION */}
+      {mode === 'unlocked' && unlockCheck && (
+        <div className="flex items-center gap-2.5 py-1.5 text-[#7dff8e]">
+          <Sparkles className="w-5 h-5 text-[#f8cc28] shrink-0" />
+          <p className="text-[11px] sm:text-[13px] font-bold uppercase leading-snug">
+            CORRECT! {unlockCheck.successBanner}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};

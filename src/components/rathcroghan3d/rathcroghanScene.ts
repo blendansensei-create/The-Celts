@@ -5,6 +5,7 @@ import {
   createRathcroghanTextures,
   RathcroghanTextureLibrary,
 } from './rathcroghanTextures';
+import { createBriefingVisual3D } from '../../utils/threeBriefingBeacon';
 
 export interface RathcroghanFocusedTarget {
   kind: 'tablet' | 'brazier' | 'boss' | 'relic';
@@ -83,6 +84,7 @@ export interface Rathcroghan3DWorld {
   lightBrazier: (index: 0 | 1 | 2) => BrazierLightResult;
   attemptStaffStrike: () => StaffStrikeResult;
   collectRelic: () => boolean;
+  setBriefingUnlocked: (unlocked: boolean) => void;
   resetCavern: () => void;
   update: (
     dt: number,
@@ -432,6 +434,13 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
       dialogue: t.dialogue,
     });
   }
+
+  // Pulsing golden STEP 1 beacon above Oweynagat Ogham Tablet II + shimmering golden seal across cavern entrance
+  const briefingVisual = createBriefingVisual3D({
+    beaconPos: { x: 1.48, y: getFloorHeight(9.4), z: 9.4 },
+    sealPos: { x: 0, y: getFloorHeight(6.4) + 1.6, z: 6.4, width: 4.2, height: 3.2 },
+  });
+  scene.add(briefingVisual.group);
 
   // =========================================================================
   // 4. MAIN UNDERGROUND LIMESTONE CAVERN (Jagged Walls, Stalactites & 4 Pillars)
@@ -1233,6 +1242,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     player.yaw = 0.0;
     player.pitch = -0.04;
     player.bobPhase = 0;
+    briefingVisual.setUnlocked(false);
   };
 
   const update = (
@@ -1476,6 +1486,8 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
       }
     }
 
+    briefingVisual.update(elapsed, dt);
+
     renderer.render(scene, camera);
     return events;
   };
@@ -1490,6 +1502,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
   };
 
   const dispose = () => {
+    briefingVisual.dispose();
     clearOrbs();
     for (const sp of smokeParticles) scene.remove(sp.sprite);
     smokeParticles.length = 0;
@@ -1535,6 +1548,7 @@ export function createRathcroghan3DWorld(container: HTMLElement): Rathcroghan3DW
     lightBrazier,
     attemptStaffStrike,
     collectRelic,
+    setBriefingUnlocked: briefingVisual.setUnlocked,
     resetCavern,
     update,
     resize,

@@ -32,6 +32,8 @@ import {
 } from '../utils/retroAudio';
 import { setMusicLowHealth } from '../utils/chiptuneEngine';
 import { NowPlayingLabel } from './NowPlayingLabel';
+import { getLearningGate } from '../data/learningGateData';
+import { LearningDialogueBox } from './LearningDialogueBox';
 
 interface Rathcroghan3DModalProps {
   muted: boolean;
@@ -69,13 +71,15 @@ export function Rathcroghan3DModal({
   const [shieldDownSecs, setShieldDownSecs] = useState(0);
 
   const [focusedTarget, setFocusedTarget] = useState<RathcroghanFocusedTarget | null>(null);
-  const [activeDialogue, setActiveDialogue] = useState<{ dialogue: RpgDialogue; page: number } | null>(null);
+  const [activeDialogue, setActiveDialogue] = useState<{ targetId: string; dialogue: RpgDialogue } | null>(null);
+  const [briefingUnlocked, setBriefingUnlocked] = useState(false);
   const [relicCardOpen, setRelicCardOpen] = useState(false);
   const [noticeText, setNoticeText] = useState<string | null>(null);
   const [padActive, setPadActive] = useState({ up: false, down: false, left: false, right: false, a: false });
 
   const heartsRef = useRef(3);
   const invulnUntilRef = useRef(0);
+  const briefingUnlockedRef = useRef(false);
   const dialogueOpenRef = useRef(false);
   const relicOpenRef = useRef(false);
   const focusedRef = useRef<RathcroghanFocusedTarget | null>(null);
@@ -119,12 +123,22 @@ export function Rathcroghan3DModal({
 
   const locMeta = getRpgLocation('rathcroghan');
   const nextLoc = getRpgLocation('grianan');
+  const learningGate = getLearningGate('rathcroghan');
+
+  const handleUnlockBriefing = useCallback(() => {
+    briefingUnlockedRef.current = true;
+    setBriefingUnlocked(true);
+    worldRef.current?.setBriefingUnlocked(true);
+    showNotice(learningGate.unlockCheck.successBanner, 3800);
+  }, [learningGate.unlockCheck.successBanner, showNotice]);
 
   const performCavernReset = useCallback(
     (bannerMsg: string) => {
       worldRef.current?.resetCavern();
       heartsRef.current = 3;
       invulnUntilRef.current = 0;
+      briefingUnlockedRef.current = false;
+      setBriefingUnlocked(false);
       setHearts(3);
       setInvulnActive(false);
       setHurtFlash(false);
@@ -149,33 +163,28 @@ export function Rathcroghan3DModal({
   }, []);
 
   const handleActionPress = useCallback(() => {
-    if (relicOpenRef.current) return;
-
-    // 1. Advance or close active Ogham stone tablet dialogue
-    if (dialogueOpenRef.current) {
-      playRetroBump(mutedRef.current);
-      setActiveDialogue((cur) => {
-        if (!cur) return null;
-        if (cur.page < cur.dialogue.lines.length - 1) {
-          return { ...cur, page: cur.page + 1 };
-        }
-        return null;
-      });
-      return;
-    }
+    // Anti-skip: LearningDialogueBox handles reading delay & Trial Unlock check
+    if (relicOpenRef.current || dialogueOpenRef.current) return;
 
     const world = worldRef.current;
     if (!world) return;
     const target = focusedRef.current;
 
-    // 2. Read glowing mossy Ogham stone tablet
+    // 1. Read glowing mossy Ogham stone tablet
     if (target?.kind === 'tablet' && target.dialogue) {
       playRetroStart(mutedRef.current);
-      setActiveDialogue({ dialogue: target.dialogue, page: 0 });
+      setActiveDialogue({ targetId: target.id, dialogue: target.dialogue });
       return;
     }
 
-    // 3. Light West, North, or East Stone Rune Brazier
+    // Mandatory Learning Gate: keep braziers, boss combat & relic sealed until Oweynagat briefing passes
+    if (!briefingUnlockedRef.current) {
+      playRetroBump(mutedRef.current);
+      showNotice(learningGate.lockedPrompt, 3200);
+      return;
+    }
+
+    // 2. Light West, North, or East Stone Rune Brazier
     if (target?.kind === 'brazier' && target.brazierIndex !== undefined) {
       const res = world.lightBrazier(target.brazierIndex);
       if (res.newlyLit) {
@@ -198,7 +207,7 @@ export function Rathcroghan3DModal({
       return;
     }
 
-    // 4. Collect spinning 3D Samhain Lantern Relic
+    // 3. Collect spinning 3D Samhain Lantern Relic
     if (target?.kind === 'relic') {
       if (world.collectRelic()) {
         playRetroTorc(mutedRef.current);
@@ -210,7 +219,7 @@ export function Rathcroghan3DModal({
       return;
     }
 
-    // 5. Swing Celtic Staff (either focused on Guardian or in the boss cavern!)
+    // 4. Swing Celtic Staff (either focused on Guardian or in the boss cavern!)
     if (target?.kind === 'boss' || (world.playerInCavern && !world.bossDefeated)) {
       triggerStaffSwipeVisual();
       playRetroSwing(mutedRef.current);
@@ -240,7 +249,7 @@ export function Rathcroghan3DModal({
         showNotice('OTHERWORLD GUARDIAN BANISHED! COLLECT THE SAMHAIN LANTERN IN THE CENTER!', 4500);
       }
     }
-  }, [locMeta.relicId, onEarnRelic, showNotice, triggerStaffSwipeVisual]);
+  }, [learningGate.lockedPrompt, locMeta.relicId, onEarnRelic, showNotice, triggerStaffSwipeVisual]);
 
   // Keyboard bindings (WASD + Arrows to walk/turn, Q/E strafe, Space/Enter/F for A)
   useEffect(() => {
@@ -255,12 +264,12 @@ export function Rathcroghan3DModal({
       if (e.code === 'KeyQ') keysRef.current.strafeL = true;
       if (e.code === 'KeyE') keysRef.current.strafeR = true;
       if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') && !e.repeat) {
-        handleActionPress();
+        if (!dialogueOpenRef.current) {
+          handleActionPress();
+        }
       }
       if (e.code === 'Escape') {
-        if (dialogueOpenRef.current) {
-          setActiveDialogue(null);
-        } else {
+        if (!dialogueOpenRef.current) {
           onClose();
         }
       }
@@ -374,9 +383,11 @@ export function Rathcroghan3DModal({
       }
 
       const playerInvuln = now < invulnUntilRef.current;
-      const events = world.update(dt, elapsed, isMoving, playerInvuln, paused);
+      // Keep the Otherworld Guardian & spectral orbs dormant during the calm Briefing Phase!
+      const combatPaused = paused || !briefingUnlockedRef.current;
+      const events = world.update(dt, elapsed, isMoving, playerInvuln, combatPaused);
 
-      if (events.playerHit && !paused) {
+      if (events.playerHit && !combatPaused) {
         playRetroHurt(mutedRef.current);
         invulnUntilRef.current = now + 1500;
         setInvulnActive(true);
@@ -535,11 +546,15 @@ export function Rathcroghan3DModal({
   };
 
   const hasInteractiveFocus = Boolean(focusedTarget) && !activeDialogue && !relicCardOpen;
+  const focusedIsLocked =
+    !briefingUnlocked && Boolean(focusedTarget) && focusedTarget!.kind !== 'tablet';
   const actionLabel = activeDialogue
     ? 'NEXT'
+    : focusedIsLocked
+    ? 'LOCKED'
     : focusedTarget
     ? focusedTarget.buttonText
-    : inCavern && !bossDefeated
+    : briefingUnlocked && inCavern && !bossDefeated
     ? 'STAFF'
     : 'LOOK';
 
@@ -623,13 +638,21 @@ export function Rathcroghan3DModal({
         </div>
 
         {/* Crisp Objective & Triple Rune Brazier Status Strip */}
-        <div className="px-3 py-1 bg-[#140e29] border-b border-[#4e3882] flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] text-[#dec4ff] shrink-0">
+        <div
+          className={`px-3 py-1 border-b flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em] shrink-0 ${
+            !briefingUnlocked
+              ? 'bg-[#2b1f06] border-[#f8cc28] text-[#ffe87c]'
+              : 'bg-[#140e29] border-[#4e3882] text-[#dec4ff]'
+          }`}
+        >
           <span className="truncate">
-            {bossDefeated
+            {!briefingUnlocked
+              ? `★ ${learningGate.stepBanner}`
+              : bossDefeated
               ? 'GUARDIAN BANISHED! COLLECT THE SPINNING 3D SAMHAIN LANTERN IN THE CAVERN CENTER!'
               : shieldDownSecs > 0
               ? `SHIELD DOWN (${shieldDownSecs}S) — RUSH IN & PRESS A TO STRIKE WITH YOUR CELTIC STAFF!`
-              : 'DESCEND THE TUNNEL · READ OGHAM TABLETS · LIGHT ALL 3 RUNE BRAZIERS TO DROP THE SHIELD!'}
+              : 'LIGHT ALL 3 RUNE BRAZIERS TO DROP THE SHIELD, THEN STRIKE THE GUARDIAN!'}
           </span>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -664,8 +687,8 @@ export function Rathcroghan3DModal({
           {/* Isolated WebGL canvas mount */}
           <div ref={mountRef} className="w-full h-full" />
 
-          {/* Top-Center Red Retro Boss HP Bar (visible in cavern while Guardian lives) */}
-          {inCavern && !bossDefeated && !relicCardOpen && (
+          {/* Top-Center Red Retro Boss HP Bar (visible in cavern while Guardian lives & briefing unlocked) */}
+          {briefingUnlocked && inCavern && !bossDefeated && !relicCardOpen && (
             <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1">
               <div
                 className="bg-[#000000]/92 border-2 border-[#fcfcfc] px-3 py-1.5 flex flex-col items-center gap-1 min-w-[235px] sm:min-w-[270px]"
@@ -698,7 +721,7 @@ export function Rathcroghan3DModal({
                 ) : (
                   <div className="flex items-center gap-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.04em] text-[#a9b8ff]">
                     <Shield className="w-3 h-3 text-[#b478ff]" />
-                    <span>STONE SHIELD ACTIVE · LIGHT BOTH BRAZIERS</span>
+                    <span>STONE SHIELD ACTIVE · LIGHT ALL 3 BRAZIERS</span>
                   </div>
                 )}
               </div>
@@ -753,13 +776,17 @@ export function Rathcroghan3DModal({
                 {focusedTarget && (
                   <div
                     className={`absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 bg-[#000000]/92 border-2 text-[10px] sm:text-xs font-bold uppercase tracking-[0.05em] ${
-                      focusedTarget.kind === 'boss' && !focusedTarget.bossShielded
+                      focusedIsLocked
+                        ? 'border-[#ff9b42] text-[#ffd49e]'
+                        : focusedTarget.kind === 'boss' && !focusedTarget.bossShielded
                         ? 'border-[#ffae2b] text-[#ffe566]'
                         : 'border-[#c695ff] text-[#f3e6ff]'
                     }`}
                     style={{ boxShadow: '2px 2px 0 #000000' }}
                   >
-                    A: {focusedTarget.buttonText} · {focusedTarget.label}
+                    {focusedIsLocked
+                      ? learningGate.lockedReticleHint
+                      : `A: ${focusedTarget.buttonText} · ${focusedTarget.label}`}
                   </div>
                 )}
                 <span
@@ -891,32 +918,19 @@ export function Rathcroghan3DModal({
             </div>
           )}
 
-          {/* Classic NES Double-Bordered Ogham Stone Tablet Dialogue Box */}
+          {/* Anti-Skip Learning Gate Ogham Stone Tablet & Trial Unlock Box */}
           {activeDialogue && (
-            <div className="absolute inset-x-3 sm:inset-x-8 bottom-3 sm:bottom-5 z-30 flex justify-center">
-              <div
-                onClick={handleActionPress}
-                className="w-full max-w-[620px] bg-[#000000] px-4 py-3 sm:px-5 sm:py-4 text-left cursor-pointer"
-                style={{
-                  border: '2px solid #fcfcfc',
-                  outline: '2px solid #fcfcfc',
-                  outlineOffset: '-6px',
-                  boxShadow: '6px 6px 0 rgba(0,0,0,0.85)',
-                }}
-              >
-                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#d6a8ff]">
-                  {activeDialogue.dialogue.speaker} ({activeDialogue.page + 1}/{activeDialogue.dialogue.lines.length})
-                </p>
-                <p className="mt-1.5 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
-                  {activeDialogue.dialogue.lines[activeDialogue.page]}
-                </p>
-                <div className="mt-2 flex justify-end">
-                  <span className="text-[11px] font-bold uppercase text-[#7dff8e]">
-                    {activeDialogue.page < activeDialogue.dialogue.lines.length - 1 ? 'PRESS A / TAP ▶' : 'CLOSE ▶'}
-                  </span>
-                </div>
-              </div>
-            </div>
+            <LearningDialogueBox
+              dialogue={activeDialogue.dialogue}
+              muted={muted}
+              requireUnlockCheck={
+                !briefingUnlocked && activeDialogue.targetId === learningGate.briefingTargetId
+              }
+              unlockCheck={learningGate.unlockCheck}
+              onUnlockSuccess={handleUnlockBriefing}
+              onClose={() => setActiveDialogue(null)}
+              bottomClassName="bottom-3 sm:bottom-5"
+            />
           )}
 
           {/* Glowing RPG Relic Card Celebration Modal */}

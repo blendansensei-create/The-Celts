@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RpgDialogue } from '../rpg/rpgData';
 import { createNewgrangeTextures, NewgrangeTextureLibrary } from './newgrangeTextures';
+import { createBriefingVisual3D } from '../../utils/threeBriefingBeacon';
 
 export interface ColliderBox {
   minX: number;
@@ -77,6 +78,7 @@ export interface Newgrange3DWorld {
   getFocusedTarget: () => FocusedTarget | null;
   rotatePedestal: (index: number) => { newlySolved: boolean; litCount: number };
   collectRelic: () => boolean;
+  setBriefingUnlocked: (unlocked: boolean) => void;
   resetPuzzle: () => void;
   update: (dt: number, elapsed: number, isMoving: boolean) => void;
   resize: (width: number, height: number) => void;
@@ -105,9 +107,8 @@ const TABLET_DIALOGUES: Record<string, RpgDialogue> = {
     kind: 'tablet',
     speaker: 'CARVED ENTRANCE TABLET',
     lines: [
-      'NEWGRANGE (BRÚ NA BÓINNE) WAS BUILT OVER 5,200 YEARS AGO — OLDER THAN STONEHENGE AND THE GREAT PYRAMIDS OF EGYPT!',
-      'ANCIENT BUILDERS CARRIED GLEAMING WHITE QUARTZ FROM THE WICKLOW MOUNTAINS AND CARVED THE FAMOUS TRIPLE-SPIRAL KERBSTONE OUTSIDE THIS DOORWAY.',
-      'STEP PAST THE KERBSTONE INTO THE STONE PASSAGE. LOOK UP AT THE ROOF-BOX ABOVE THE DOORWAY!',
+      'NEWGRANGE (BRÚ NA BÓINNE) WAS BUILT OVER 5,200 YEARS AGO WITH WHITE WICKLOW QUARTZ AND A TRIPLE-SPIRAL KERBSTONE — OLDER THAN STONEHENGE AND THE PYRAMIDS!',
+      'EVERY WINTER SOLSTICE ON 21 DECEMBER, THE RISING SUN SHINES THROUGH THE NARROW ROOF-BOX ABOVE THIS DOORWAY TO LIGHT UP THE INNER STONE CHAMBER!',
     ],
   },
   passage_tablet: {
@@ -888,6 +889,13 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
   // Tablet 2: Tucked cleanly along the widened right passage orthostat wall
   addStoneTablet('passage_tablet', 'SOLSTICE PASSAGE TABLET', 1.24, -2.6, -Math.PI / 2 + 0.18);
 
+  // Pulsing golden STEP 1 beacon above the Entrance Stone Tablet + shimmering golden seal at doorway
+  const briefingVisual = createBriefingVisual3D({
+    beaconPos: { x: -2.58, y: 0, z: 5.85 },
+    sealPos: { x: 0, y: 1.4, z: 4.1, width: 2.2, height: 2.6 },
+  });
+  scene.add(briefingVisual.group);
+
   // =========================================================================
   // 8. FOUR ROTATABLE STONE PEDESTALS WITH POLISHED BRONZE DISCS (3 + 1 Decoy)
   // =========================================================================
@@ -1431,6 +1439,7 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
       p.turntable.rotation.y = p.currentAngle;
     });
     recomputeSunbeam();
+    briefingVisual.setUnlocked(false);
   };
 
   const update = (dt: number, elapsed: number, isMoving: boolean) => {
@@ -1508,6 +1517,8 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
     }
     posAttr.needsUpdate = true;
 
+    briefingVisual.update(elapsed, dt);
+
     renderer.render(scene, camera);
   };
 
@@ -1521,6 +1532,7 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
   };
 
   const dispose = () => {
+    briefingVisual.dispose();
     for (const g of disposablesGeo) g.dispose();
     for (const m of disposablesMat) m.dispose();
     textures.dispose();
@@ -1547,6 +1559,7 @@ export function createNewgrange3DWorld(container: HTMLElement): Newgrange3DWorld
     getFocusedTarget,
     rotatePedestal,
     collectRelic,
+    setBriefingUnlocked: briefingVisual.setUnlocked,
     resetPuzzle,
     update,
     resize,
