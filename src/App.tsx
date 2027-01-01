@@ -1167,12 +1167,14 @@ export default function App() {
         <CharacterCreatorModal
           avatar={avatar}
           onChangeAvatar={handleUpdateAvatar}
-          difficulty={progress.difficulty}
-          onChangeDifficulty={handleChangeDifficulty}
-          autoRead={progress.autoRead}
-          onToggleAutoRead={toggleAutoRead}
           muted={progress.soundMuted}
           isEditingMidGame={isEditingAvatar}
+          onBack={() => {
+            setShowCreator(false);
+            if (!isEditingAvatar) {
+              setShowTitle(true);
+            }
+          }}
           onConfirm={() => {
             setShowCreator(false);
             if (isEditingAvatar) {

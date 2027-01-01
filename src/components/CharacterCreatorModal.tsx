@@ -1,5 +1,5 @@
-import React from 'react';
-import { Check, Shuffle, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowLeft, Check, Shuffle, Sparkles } from 'lucide-react';
 import {
   CLOAK_COLORS,
   HAIR_COLORS,
@@ -13,26 +13,15 @@ import {
   getOutfitTypeSpec,
   getSkinToneSpec,
 } from '../data/avatarConfig';
-import {
-  DIFFICULTY_CONFIGS,
-  DIFFICULTY_ORDER,
-  DifficultyLevel,
-  getDifficultyConfig,
-} from '../data/difficultyConfig';
-import { OverworldGirlSprite } from './OverworldGirlSprite';
-import { CelticGirlPixelSprite } from './celticGirlSprite';
-import { AutoReadToggleButton } from './AutoReadToggleButton';
+import { AdventurerPreviewSprite } from './AdventurerPreviewSprite';
 import { playTap } from '../utils/audio';
 
 interface CharacterCreatorModalProps {
   avatar: PlayerAvatar;
   onChangeAvatar: (next: PlayerAvatar) => void;
-  difficulty: DifficultyLevel;
-  onChangeDifficulty: (level: DifficultyLevel) => void;
-  autoRead: boolean;
-  onToggleAutoRead: () => void;
   muted: boolean;
   isEditingMidGame?: boolean;
+  onBack: () => void;
   onConfirm: () => void;
 }
 
@@ -64,20 +53,17 @@ function CelticCornerKnot({ className }: { className: string }) {
 export function CharacterCreatorModal({
   avatar,
   onChangeAvatar,
-  difficulty,
-  onChangeDifficulty,
-  autoRead,
-  onToggleAutoRead,
   muted,
   isEditingMidGame = false,
+  onBack,
   onConfirm,
 }: CharacterCreatorModalProps) {
+  const [previewPose, setPreviewPose] = useState<'idle' | 'walk'>('idle');
   const displayName = getAdventurerDisplayName(avatar);
   const skinSpec = getSkinToneSpec(avatar.skinTone);
   const hairSpec = getHairColorSpec(avatar.hairColor);
   const outfitSpec = getOutfitTypeSpec(avatar.outfitType);
   const cloakSpec = getCloakColorSpec(avatar.cloakColor);
-  const activeDiff = getDifficultyConfig(difficulty);
 
   const updateField = <K extends keyof PlayerAvatar>(key: K, value: PlayerAvatar[K]) => {
     playTap(muted);
@@ -104,9 +90,9 @@ export function CharacterCreatorModal({
       aria-modal="true"
       aria-labelledby="creator-modal-title"
     >
-      {/* Warm Celtic Stone-and-Wood Retro RPG Cabinet */}
+      {/* Warm Celtic Stone-and-Wood Retro RPG Cabinet (zero-scroll single-screen fit) */}
       <div
-        className="relative w-full max-w-[1000px] max-h-[95vh] flex flex-col bg-[#2b2016] text-[#fdf4df] overflow-hidden select-none"
+        className="relative w-full max-w-[980px] max-h-[96vh] flex flex-col bg-[#2b2016] text-[#fdf4df] overflow-hidden select-none"
         style={{
           border: '4px solid #785028',
           outline: '3px solid #d9ad3c',
@@ -119,22 +105,20 @@ export function CharacterCreatorModal({
         <CelticCornerKnot className="bottom-1 left-1" />
         <CelticCornerKnot className="bottom-1 right-1" />
 
-        {/* Carved Stone & Timber Header */}
-        <div className="relative z-10 flex items-center justify-between gap-3 px-10 sm:px-12 py-2.5 sm:py-3 bg-[#3c2a1b] border-b-3 border-[#d9ad3c] shrink-0">
-          <div className="min-w-0">
-            <h1
-              id="creator-modal-title"
-              className="text-base sm:text-xl md:text-2xl font-bold uppercase tracking-[0.06em] text-[#ffe57f] leading-tight truncate"
-              style={{ fontFamily: nesFont, textShadow: '2px 2px 0 #1b1108' }}
-            >
-              {isEditingMidGame ? 'Edit Your Celtic Adventurer' : 'Create Your Celtic Adventurer'}
-            </h1>
-          </div>
+        {/* Carved Stone & Timber Header (inset from top corner knots) */}
+        <div className="relative z-10 flex items-center justify-between gap-3 px-12 sm:px-14 py-2.5 bg-[#3c2a1b] border-b-3 border-[#d9ad3c] shrink-0">
+          <h1
+            id="creator-modal-title"
+            className="text-base sm:text-xl md:text-2xl font-bold uppercase tracking-[0.06em] text-[#ffe57f] leading-tight truncate"
+            style={{ fontFamily: nesFont, textShadow: '2px 2px 0 #1b1108' }}
+          >
+            {isEditingMidGame ? 'Edit Your Celtic Adventurer' : 'Create Your Celtic Adventurer'}
+          </h1>
 
           <button
             type="button"
             onClick={handleRandomize}
-            className="shrink-0 min-h-[38px] px-3 py-1.5 bg-[#4f483e] hover:bg-[#665d50] active:translate-y-0.5 border-2 border-[#e8c14c] text-[#fff6dc] text-xs font-bold uppercase tracking-[0.05em] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="shrink-0 min-h-[34px] px-3 py-1 bg-[#4f483e] hover:bg-[#665d50] active:translate-y-0.5 border-2 border-[#e8c14c] text-[#fff6dc] text-xs font-bold uppercase tracking-[0.05em] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             style={{ fontFamily: nesFont, boxShadow: '2px 2px 0 #140d07' }}
           >
             <Shuffle className="w-3.5 h-3.5 text-[#ffe57f]" />
@@ -142,13 +126,13 @@ export function CharacterCreatorModal({
           </button>
         </div>
 
-        {/* Main Two-Column Body: Live Pixel Preview (Left) + Touch-Friendly Controls (Right) */}
-        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3 sm:py-4 bg-[#221a12]">
-          <div className="grid grid-cols-1 md:grid-cols-[290px_1fr] lg:grid-cols-[320px_1fr] gap-4 items-stretch">
+        {/* Main Two-Column Body: Zero Scrolling on 16:9 / Surface Pro */}
+        <div className="relative z-10 flex-1 min-h-0 overflow-hidden px-4 sm:px-6 py-3 bg-[#221a12] flex items-center">
+          <div className="w-full grid grid-cols-1 md:grid-cols-[276px_1fr] lg:grid-cols-[300px_1fr] gap-3.5 items-stretch">
             {/* LEFT COLUMN: Live Pixel-Art Adventurer Pedestal + Story Hook */}
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2.5">
               <div
-                className="relative flex flex-col items-center justify-between bg-[#14232d] border-3 border-[#7a7062] p-3 overflow-hidden"
+                className="relative flex flex-col items-center justify-between bg-[#14232d] border-3 border-[#7a7062] p-2.5 overflow-hidden flex-1"
                 style={{ boxShadow: 'inset 0 0 0 2px #2c241b, 4px 4px 0 #120c07' }}
               >
                 {/* Pixel-Art Ancient Éire Hill & Standing Stone Backdrop */}
@@ -193,52 +177,68 @@ export function CharacterCreatorModal({
                   <rect x="66" y="132" width="108" height="2" fill="#9c9282" />
                 </svg>
 
-                {/* Live Walk Cycle Mini-Preview in Top-Left Corner */}
-                <div className="relative z-10 w-full flex items-start justify-between">
+                {/* Compact Uncluttered Idle / Walk Toggle */}
+                <div className="relative z-10 w-full flex items-center justify-end">
                   <div
-                    className="flex flex-col items-center bg-[#141a24]/85 border-2 border-[#a88b52] px-2 py-1"
-                    title="Live 2D walk preview"
-                  >
-                    <CelticGirlPixelSprite
-                      avatar={avatar}
-                      animateWalk
-                      className="w-8 h-10"
-                    />
-                    <span
-                      className="text-[9px] font-bold uppercase text-[#f5dfb3] mt-0.5"
-                      style={{ fontFamily: nesFont }}
-                    >
-                      WALK
-                    </span>
-                  </div>
-                  <div
-                    className="px-2 py-1 bg-[#141a24]/85 border-2 border-[#a88b52] text-[10px] font-bold uppercase text-[#ffe57f]"
+                    className="inline-flex bg-[#141a24]/88 border-2 border-[#a88b52] p-0.5"
+                    role="radiogroup"
+                    aria-label="Preview pose"
                     style={{ fontFamily: nesFont }}
                   >
-                    LIVE PREVIEW
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={previewPose === 'idle'}
+                      onClick={() => {
+                        playTap(muted);
+                        setPreviewPose('idle');
+                      }}
+                      className={`px-2 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
+                        previewPose === 'idle'
+                          ? 'bg-[#d9ad3c] text-[#1c130a]'
+                          : 'text-[#e5d2ab] hover:text-[#ffffff]'
+                      }`}
+                    >
+                      Idle
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={previewPose === 'walk'}
+                      onClick={() => {
+                        playTap(muted);
+                        setPreviewPose('walk');
+                      }}
+                      className={`px-2 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
+                        previewPose === 'walk'
+                          ? 'bg-[#d9ad3c] text-[#1c130a]'
+                          : 'text-[#e5d2ab] hover:text-[#ffffff]'
+                      }`}
+                    >
+                      Walk
+                    </button>
                   </div>
                 </div>
 
-                {/* Large Crisp 32x32 Live Adventurer Preview */}
-                <div className="relative z-10 flex flex-col items-center justify-center pt-1 pb-2">
-                  <div className="animate-traveler-bob">
-                    <OverworldGirlSprite
-                      avatar={avatar}
-                      className="w-36 h-36 sm:w-44 sm:h-44 drop-shadow-[0_6px_0_rgba(0,0,0,0.45)]"
-                    />
-                  </div>
-                  <div className="w-24 h-3 -mt-2 rounded-full bg-[#09120e]/55" aria-hidden="true" />
+                {/* Scaled-Down Finer 48x48 SNES-Proportioned Adventurer on the Grass & Stone Mound */}
+                <div className="relative z-10 flex flex-col items-center justify-end pt-6 pb-2 min-h-[144px] sm:min-h-[158px]">
+                  <AdventurerPreviewSprite
+                    avatar={avatar}
+                    pose={previewPose}
+                    className="w-[96px] h-[96px] sm:w-[108px] sm:h-[108px] drop-shadow-[0_3px_0_rgba(0,0,0,0.42)]"
+                  />
+                  <div className="w-16 h-2.5 -mt-1.5 rounded-full bg-[#09120e]/50" aria-hidden="true" />
                 </div>
 
                 {/* Adventurer Nameplate */}
                 <div
-                  className="relative z-10 w-full bg-[#2e2115] border-2 border-[#d9ad3c] px-3 py-1.5 text-center"
+                  className="relative z-10 w-full bg-[#2e2115] border-2 border-[#d9ad3c] px-2.5 py-1 text-center"
                   style={{ fontFamily: nesFont }}
                 >
-                  <p className="text-sm sm:text-base font-bold uppercase tracking-[0.06em] text-[#ffe57f] truncate">
+                  <p className="text-sm font-bold uppercase tracking-[0.06em] text-[#ffe57f] truncate">
                     {displayName}
                   </p>
-                  <p className="text-[10px] font-bold text-[#e5d2ab] truncate mt-0.5">
+                  <p className="text-[10px] font-bold text-[#e5d2ab] truncate">
                     {outfitSpec.label} · {cloakSpec.label} Cloak
                   </p>
                 </div>
@@ -246,35 +246,35 @@ export function CharacterCreatorModal({
 
               {/* Short Two-Sentence Celtic Adventure Intro Hook */}
               <div
-                className="bg-[#f3e5c7] border-3 border-[#8f6a33] px-3.5 py-2.5 text-[#2c1e10] flex-1 flex flex-col justify-center"
+                className="bg-[#f3e5c7] border-3 border-[#8f6a33] px-3 py-2 text-[#2c1e10] shrink-0"
                 style={{ boxShadow: 'inset 0 0 0 2px #d8c295, 3px 3px 0 #120c07' }}
               >
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-[#1f5e31] mb-1">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.05em] text-[#1f5e31] mb-0.5">
                   <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#b87b14]" />
                   <span style={{ fontFamily: nesFont }}>Your Quest</span>
                 </div>
-                <p className="text-xs sm:text-[13px] font-bold leading-snug text-[#2e2114]">
+                <p className="text-xs font-bold leading-snug text-[#2e2114]">
                   You are an apprentice of Ancient Éire. Recover the 12 Sacred Relics, learn the wisdom of the Celts, and prove yourself to the Arch-Druid!
                 </p>
               </div>
             </div>
 
-            {/* RIGHT COLUMN: Clean Touch-Friendly Customization Controls */}
+            {/* RIGHT COLUMN: All 6 Touch-Friendly Customization Controls (Zero Scrolling) */}
             <div
-              className="bg-[#f4e8cd] border-3 border-[#8f6a33] p-3.5 sm:p-4 text-[#2c1f12] flex flex-col gap-3"
+              className="bg-[#f4e8cd] border-3 border-[#8f6a33] p-3 sm:p-3.5 text-[#2c1f12] flex flex-col justify-between gap-2.5"
               style={{ boxShadow: 'inset 0 0 0 2px #dfd0ad, 4px 4px 0 #120c07' }}
             >
-              {/* 1. First Name (Optional, Session-Only) */}
+              {/* 1. First Name (Optional, Compact Single-Line Input) */}
               <div>
                 <div className="flex items-baseline justify-between gap-2 mb-1">
                   <label
                     htmlFor="adventurer-name-input"
-                    className="text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
+                    className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
                     style={{ fontFamily: nesFont }}
                   >
                     First Name (Optional)
                   </label>
-                  <span className="text-[11px] font-semibold text-[#6e5633]">
+                  <span className="text-[10px] font-semibold text-[#6e5633] whitespace-nowrap">
                     Session only · defaults to Explorer
                   </span>
                 </div>
@@ -287,24 +287,30 @@ export function CharacterCreatorModal({
                   placeholder="Explorer"
                   autoComplete="off"
                   spellCheck={false}
-                  className="w-full min-h-[42px] px-3 py-1.5 bg-[#fffdf7] border-2 border-[#78592b] focus:border-[#1e6b35] focus:outline-none text-sm sm:text-base font-bold text-[#24180c] placeholder:text-[#9c8767]"
+                  className="w-full px-3 py-1.5 bg-[#fffdf7] border-2 border-[#78592b] focus:border-[#1e6b35] focus:outline-none text-sm font-bold text-[#24180c] placeholder:text-[#9c8767]"
                 />
               </div>
 
-              {/* 2. Skin Tone & Hair Colour (Two Compact Swatch Rows) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Skin Tone (5 Natural Swatches) */}
-                <div>
-                  <div className="flex items-baseline justify-between gap-2 mb-1.5">
+              {/* 2. Skin Tone & Hair Colour (Side-by-side, 32x32 Swatches on ONE Horizontal Row Each) */}
+              <div className="grid grid-cols-2 gap-3">
+                {/* Skin Tone (5 Natural Swatches — Single Row) */}
+                <div className="min-w-0">
+                  <div className="flex items-baseline justify-between gap-1 mb-1">
                     <span
-                      className="text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
+                      className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#3d2b16] whitespace-nowrap"
                       style={{ fontFamily: nesFont }}
                     >
                       Skin Tone
                     </span>
-                    <span className="text-xs font-bold text-[#5e441e]">{skinSpec.label}</span>
+                    <span className="text-[11px] font-bold text-[#5e441e] truncate">
+                      {skinSpec.label}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap" role="radiogroup" aria-label="Skin tone">
+                  <div
+                    className="flex items-center gap-1.5 flex-nowrap"
+                    role="radiogroup"
+                    aria-label="Skin tone"
+                  >
                     {SKIN_TONES.map((tone) => {
                       const active = avatar.skinTone === tone.id;
                       return (
@@ -316,9 +322,9 @@ export function CharacterCreatorModal({
                           aria-label={tone.label}
                           title={tone.label}
                           onClick={() => updateField('skinTone', tone.id)}
-                          className={`w-10 h-10 flex items-center justify-center border-2 cursor-pointer transition-transform active:scale-95 ${
+                          className={`w-8 h-8 shrink-0 flex items-center justify-center border-2 cursor-pointer transition-transform active:scale-95 ${
                             active
-                              ? 'border-[#14110f] ring-3 ring-[#d99b1e] scale-105'
+                              ? 'border-[#14110f] ring-2 ring-[#d99b1e] scale-105'
                               : 'border-[#5c4427] hover:scale-105'
                           }`}
                           style={{
@@ -328,7 +334,7 @@ export function CharacterCreatorModal({
                         >
                           {active && (
                             <Check
-                              className={`w-5 h-5 ${
+                              className={`w-4 h-4 ${
                                 tone.id === 'deep' || tone.id === 'tan'
                                   ? 'text-[#fff7dc]'
                                   : 'text-[#1c130a]'
@@ -342,18 +348,24 @@ export function CharacterCreatorModal({
                   </div>
                 </div>
 
-                {/* Hair Colour (5 Swatches) */}
-                <div>
-                  <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                {/* Hair Colour (5 Swatches — Single Row) */}
+                <div className="min-w-0">
+                  <div className="flex items-baseline justify-between gap-1 mb-1">
                     <span
-                      className="text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
+                      className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#3d2b16] whitespace-nowrap"
                       style={{ fontFamily: nesFont }}
                     >
                       Hair Colour
                     </span>
-                    <span className="text-xs font-bold text-[#5e441e]">{hairSpec.label}</span>
+                    <span className="text-[11px] font-bold text-[#5e441e] truncate">
+                      {hairSpec.label}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap" role="radiogroup" aria-label="Hair colour">
+                  <div
+                    className="flex items-center gap-1.5 flex-nowrap"
+                    role="radiogroup"
+                    aria-label="Hair colour"
+                  >
                     {HAIR_COLORS.map((hc) => {
                       const active = avatar.hairColor === hc.id;
                       return (
@@ -365,9 +377,9 @@ export function CharacterCreatorModal({
                           aria-label={hc.label}
                           title={hc.label}
                           onClick={() => updateField('hairColor', hc.id)}
-                          className={`w-10 h-10 flex items-center justify-center border-2 cursor-pointer transition-transform active:scale-95 ${
+                          className={`w-8 h-8 shrink-0 flex items-center justify-center border-2 cursor-pointer transition-transform active:scale-95 ${
                             active
-                              ? 'border-[#14110f] ring-3 ring-[#d99b1e] scale-105'
+                              ? 'border-[#14110f] ring-2 ring-[#d99b1e] scale-105'
                               : 'border-[#5c4427] hover:scale-105'
                           }`}
                           style={{
@@ -377,7 +389,7 @@ export function CharacterCreatorModal({
                         >
                           {active && (
                             <Check
-                              className={`w-5 h-5 ${
+                              className={`w-4 h-4 ${
                                 hc.id === 'blonde' ? 'text-[#1c130a]' : 'text-[#fff9e6]'
                               }`}
                               strokeWidth={3.2}
@@ -390,16 +402,16 @@ export function CharacterCreatorModal({
                 </div>
               </div>
 
-              {/* 3. Hair Length & Style (4 Touch-Friendly Options) */}
+              {/* 3. Hair Length & Style (4 Compact Buttons on ONE Row) */}
               <div>
                 <span
-                  className="block text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16] mb-1.5"
+                  className="block text-[11px] font-bold uppercase tracking-[0.05em] text-[#3d2b16] mb-1"
                   style={{ fontFamily: nesFont }}
                 >
                   Hair Length &amp; Style
                 </span>
                 <div
-                  className="grid grid-cols-4 gap-2"
+                  className="grid grid-cols-4 gap-1.5"
                   role="radiogroup"
                   aria-label="Hair length and style"
                 >
@@ -412,7 +424,7 @@ export function CharacterCreatorModal({
                         role="radio"
                         aria-checked={active}
                         onClick={() => updateField('hairStyle', hs.id)}
-                        className={`min-h-[42px] px-2 py-1.5 border-2 text-xs sm:text-[13px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                        className={`min-h-[36px] px-2 py-1 border-2 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
                           active
                             ? 'bg-[#215c33] border-[#11331c] text-[#fff8dc] shadow-[2px_2px_0_#11331c]'
                             : 'bg-[#fffaf0] hover:bg-[#fff0cc] border-[#a88b52] text-[#332414]'
@@ -425,11 +437,11 @@ export function CharacterCreatorModal({
                 </div>
               </div>
 
-              {/* 4. Clothes / Outfit Type (4 Iron Age Styles) */}
+              {/* 4. Iron Age Outfit (Compact 2x2 Grid) */}
               <div>
-                <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                <div className="flex items-baseline justify-between gap-2 mb-1">
                   <span
-                    className="text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
+                    className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#3d2b16] whitespace-nowrap"
                     style={{ fontFamily: nesFont }}
                   >
                     Iron Age Outfit
@@ -439,7 +451,7 @@ export function CharacterCreatorModal({
                   </span>
                 </div>
                 <div
-                  className="grid grid-cols-2 gap-2"
+                  className="grid grid-cols-2 gap-1.5"
                   role="radiogroup"
                   aria-label="Clothes and outfit type"
                 >
@@ -452,7 +464,7 @@ export function CharacterCreatorModal({
                         role="radio"
                         aria-checked={active}
                         onClick={() => updateField('outfitType', o.id)}
-                        className={`min-h-[44px] px-3 py-1.5 border-2 text-left text-xs sm:text-[13px] font-bold cursor-pointer transition-colors flex items-center justify-between gap-2 ${
+                        className={`min-h-[36px] px-2.5 py-1 border-2 text-left text-xs font-bold cursor-pointer transition-colors flex items-center justify-between gap-2 ${
                           active
                             ? 'bg-[#7d4f16] border-[#3d2407] text-[#fff9e6] shadow-[2px_2px_0_#2b1804]'
                             : 'bg-[#fffaf0] hover:bg-[#fff0cc] border-[#a88b52] text-[#332414]'
@@ -470,19 +482,19 @@ export function CharacterCreatorModal({
                 </div>
               </div>
 
-              {/* 5. Cloak Colour (4 Swatches) */}
+              {/* 5. Cloak Colour (All 4 Compact Options on ONE Single Row) */}
               <div>
-                <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                <div className="flex items-baseline justify-between gap-2 mb-1">
                   <span
-                    className="text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
+                    className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
                     style={{ fontFamily: nesFont }}
                   >
                     Cloak Colour
                   </span>
-                  <span className="text-xs font-bold text-[#5e441e]">{cloakSpec.label}</span>
+                  <span className="text-[11px] font-bold text-[#5e441e]">{cloakSpec.label}</span>
                 </div>
                 <div
-                  className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                  className="grid grid-cols-4 gap-1.5"
                   role="radiogroup"
                   aria-label="Cloak colour"
                 >
@@ -495,18 +507,18 @@ export function CharacterCreatorModal({
                         role="radio"
                         aria-checked={active}
                         onClick={() => updateField('cloakColor', cc.id)}
-                        className={`min-h-[42px] px-2.5 py-1.5 border-2 flex items-center gap-2 text-xs font-bold cursor-pointer transition-colors ${
+                        className={`min-h-[36px] px-2 py-1 border-2 flex items-center gap-1.5 text-[11px] font-bold cursor-pointer transition-colors min-w-0 ${
                           active
                             ? 'bg-[#2c2116] border-[#d99b1e] text-[#ffe57f] shadow-[2px_2px_0_#140d07]'
                             : 'bg-[#fffaf0] hover:bg-[#fff0cc] border-[#a88b52] text-[#332414]'
                         }`}
                       >
                         <span
-                          className="w-5 h-5 shrink-0 border border-[#14110f] flex items-center justify-center"
+                          className="w-4 h-4 shrink-0 border border-[#14110f] flex items-center justify-center"
                           style={{ backgroundColor: cc.base }}
                           aria-hidden="true"
                         >
-                          {active && <Check className="w-3.5 h-3.5 text-[#fff9e6]" strokeWidth={3.2} />}
+                          {active && <Check className="w-3 h-3 text-[#fff9e6]" strokeWidth={3.2} />}
                         </span>
                         <span className="truncate">{cc.label}</span>
                       </button>
@@ -518,79 +530,32 @@ export function CharacterCreatorModal({
           </div>
         </div>
 
-        {/* Bottom Timber & Stone Action Bar: Difficulty · Auto-Read · Begin Adventure */}
-        <div className="relative z-10 px-4 sm:px-6 py-3 bg-[#36271a] border-t-3 border-[#d9ad3c] flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shrink-0">
-          {/* Difficulty Selector + Concise Summary */}
-          <div className="flex flex-col gap-1 flex-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#ffe57f] shrink-0"
-                style={{ fontFamily: nesFont }}
-              >
-                Difficulty:
-              </span>
-              <div
-                className="grid grid-cols-3 gap-1.5 flex-1 min-w-[240px] max-w-[440px]"
-                role="radiogroup"
-                aria-label="Choose difficulty"
-              >
-                {DIFFICULTY_ORDER.map((level) => {
-                  const cfg = DIFFICULTY_CONFIGS[level];
-                  const selected = difficulty === level;
-                  const activeColors =
-                    level === 'easy'
-                      ? 'bg-[#126b32] border-[#8effa3] text-[#ffffff]'
-                      : level === 'medium'
-                      ? 'bg-[#9c670c] border-[#ffe57f] text-[#ffffff]'
-                      : 'bg-[#8a211b] border-[#ff8b85] text-[#ffffff]';
-                  return (
-                    <button
-                      key={level}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => onChangeDifficulty(level)}
-                      className={`min-h-[40px] px-2 py-1 border-2 flex flex-col items-center justify-center leading-tight cursor-pointer transition-colors ${
-                        selected
-                          ? `${activeColors} shadow-[2px_2px_0_#120c07]`
-                          : 'bg-[#261c13] hover:bg-[#38291d] border-[#8a7558] text-[#e8d9be]'
-                      }`}
-                      style={{ fontFamily: nesFont }}
-                    >
-                      <span className="text-[11px] font-bold uppercase whitespace-nowrap">
-                        {cfg.label}
-                      </span>
-                      <span className="text-[9px] font-bold opacity-90 whitespace-nowrap">
-                        {cfg.title}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <p className="text-[11px] font-semibold text-[#e5d2ab] truncate">
-              {activeDiff.summary}
-            </p>
-          </div>
+        {/* Slim Single-Row Footer (px-14 clears corner Celtic knots cleanly) */}
+        <div className="relative z-10 py-3 px-12 sm:px-14 bg-[#36271a] border-t-3 border-[#d9ad3c] flex items-center justify-between gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              playTap(muted);
+              onBack();
+            }}
+            className="min-h-[42px] px-4 sm:px-5 bg-[#4f483e] hover:bg-[#665d50] active:translate-y-0.5 border-2 border-[#d8c295] text-[#fff6dc] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            style={{ fontFamily: nesFont, boxShadow: '3px 3px 0 #120c07' }}
+          >
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span>Back</span>
+          </button>
 
-          {/* Auto-Read Toggle + Primary Begin Adventure Button */}
-          <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
-            <div style={{ boxShadow: '2px 2px 0 #120c07' }}>
-              <AutoReadToggleButton autoRead={autoRead} onToggle={onToggleAutoRead} />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                playTap(muted);
-                onConfirm();
-              }}
-              className="min-h-[48px] px-6 sm:px-7 bg-[#147a37] hover:bg-[#199443] active:translate-y-0.5 border-3 border-[#ffe57f] text-[#ffffff] text-sm sm:text-base font-bold uppercase tracking-[0.07em] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-              style={{ fontFamily: nesFont, boxShadow: '4px 4px 0 #120c07' }}
-            >
-              <span>{isEditingMidGame ? '✓ Save Look' : '▶ Begin Adventure'}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              playTap(muted);
+              onConfirm();
+            }}
+            className="min-h-[44px] px-6 sm:px-7 bg-[#147a37] hover:bg-[#199443] active:translate-y-0.5 border-3 border-[#ffe57f] text-[#ffffff] text-sm sm:text-base font-bold uppercase tracking-[0.07em] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            style={{ fontFamily: nesFont, boxShadow: '4px 4px 0 #120c07' }}
+          >
+            <span>{isEditingMidGame ? '✓ Save Look' : '▶ Begin Adventure'}</span>
+          </button>
         </div>
       </div>
     </div>
