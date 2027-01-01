@@ -10,6 +10,7 @@ import {
   Shield,
   Swords,
   Ship,
+  UserRoundPen,
 } from 'lucide-react';
 import { MAP_IMAGE_SRC } from './data/stopsData';
 import {
@@ -54,6 +55,13 @@ import {
 } from './data/difficultyConfig';
 import { stopSpeech } from './utils/speechAccessibility';
 import { AutoReadToggleButton } from './components/AutoReadToggleButton';
+import {
+  DEFAULT_AVATAR,
+  PlayerAvatar,
+  getAdventurerDisplayName,
+  setActiveAvatar,
+} from './data/avatarConfig';
+import { CharacterCreatorModal } from './components/CharacterCreatorModal';
 
 const STORAGE_KEY = 'ancient_eire_p4_progress_v1';
 
@@ -110,6 +118,9 @@ export default function App() {
   const [activeLookoutId, setActiveLookoutId] = useState<RpgLocationId | null>(null);
   const [activeRpgLocation, setActiveRpgLocation] = useState<RpgLocationId | null>(null);
   const [showTitle, setShowTitle] = useState(true);
+  const [showCreator, setShowCreator] = useState(false);
+  const [isEditingAvatar, setIsEditingAvatar] = useState(false);
+  const [avatar, setAvatar] = useState<PlayerAvatar>(() => ({ ...DEFAULT_AVATAR }));
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showCelticDash, setShowCelticDash] = useState(false);
   const [showScotland, setShowScotland] = useState(false);
@@ -143,6 +154,16 @@ export default function App() {
       // Ignore storage quota errors in locked-down browsers
     }
   }, [progress]);
+
+  // Sync temporary session-only avatar into shared canvas sprite renderer (never persisted to storage)
+  useEffect(() => {
+    setActiveAvatar(avatar);
+  }, [avatar]);
+
+  const handleUpdateAvatar = (next: PlayerAvatar) => {
+    setActiveAvatar(next);
+    setAvatar(next);
+  };
 
   // Unlock and launch The Arch-Druid of Ancient Éire the moment all 12/12 Relics are collected
   useEffect(() => {
@@ -520,6 +541,7 @@ export default function App() {
                 className="w-9 h-9 sm:w-10 sm:h-10 drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]"
                 facingLeft={facingLeft}
                 isHopping={isWalking}
+                avatar={avatar}
               />
             </div>
           </div>
@@ -612,7 +634,21 @@ export default function App() {
               </>
             )}
 
-            {/* Mobile / compact utility buttons (Auto-Read + Sound + Reset + Teachers) */}
+            {/* Mobile / compact utility buttons (Edit Look + Auto-Read + Sound + Reset + Teachers) */}
+            <button
+              type="button"
+              onClick={() => {
+                playTap(progress.soundMuted);
+                setIsEditingAvatar(true);
+                setShowCreator(true);
+              }}
+              aria-label="Edit adventurer look"
+              title={`Edit Look (${getAdventurerDisplayName(avatar)})`}
+              className="lg:hidden btn-chunky h-9 px-2 rounded-lg bg-[#fff8e8] border-2 border-[#c2ab7f] flex items-center justify-center gap-1 text-[10px] font-bold text-[#2c2015] cursor-pointer"
+            >
+              <UserRoundPen className="w-3.5 h-3.5 text-[#7a4b14]" />
+              <span>Look</span>
+            </button>
             <div className="lg:hidden">
               <AutoReadToggleButton
                 autoRead={progress.autoRead}
@@ -862,9 +898,23 @@ export default function App() {
             })}
           </div>
 
-          {/* Desktop Bottom Utility Row: Auto-Read · Sound · Teachers · RESET + subtle Now Playing line */}
+          {/* Desktop Bottom Utility Row: Edit Look · Auto-Read · Sound · Info · RESET + subtle Now Playing line */}
           <div className="hidden lg:flex flex-col gap-1.5 pt-1 border-t border-[#dfd0ad]">
             <div className="flex items-center justify-between gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  playTap(progress.soundMuted);
+                  setIsEditingAvatar(true);
+                  setShowCreator(true);
+                }}
+                title={`Customize ${getAdventurerDisplayName(avatar)} without losing relics`}
+                className="btn-chunky flex items-center gap-1 min-h-[36px] px-2.5 rounded-xl bg-[#fff8e8] hover:bg-[#fff0cc] border-2 border-[#b58a3c] text-xs font-bold text-[#2c2015] cursor-pointer"
+              >
+                <UserRoundPen className="w-3.5 h-3.5 text-[#7a4b14]" />
+                <span>Edit Look</span>
+              </button>
+
               <AutoReadToggleButton
                 autoRead={progress.autoRead}
                 onToggle={toggleAutoRead}
@@ -1071,6 +1121,7 @@ export default function App() {
 
       {showCelticDash && (
         <CelticDashModal
+          avatar={avatar}
           muted={progress.soundMuted}
           earnedRelicsCount={earnedRelics.length}
           voyagerBadgeEarned={scotlandCompleted}
@@ -1101,10 +1152,34 @@ export default function App() {
           onStartOrContinue={() => {
             playTap(progress.soundMuted);
             setShowTitle(false);
+            setIsEditingAvatar(false);
+            setShowCreator(true);
           }}
           onRequestReset={() => {
             playTap(progress.soundMuted);
             setShowResetConfirm(true);
+          }}
+        />
+      )}
+
+      {/* Retro 16-bit Create / Edit Your Celtic Adventurer Screen */}
+      {showCreator && (
+        <CharacterCreatorModal
+          avatar={avatar}
+          onChangeAvatar={handleUpdateAvatar}
+          difficulty={progress.difficulty}
+          onChangeDifficulty={handleChangeDifficulty}
+          autoRead={progress.autoRead}
+          onToggleAutoRead={toggleAutoRead}
+          muted={progress.soundMuted}
+          isEditingMidGame={isEditingAvatar}
+          onConfirm={() => {
+            setShowCreator(false);
+            if (isEditingAvatar) {
+              showToast(`Look updated for ${getAdventurerDisplayName(avatar)}!`);
+            } else {
+              showToast(`Welcome, ${getAdventurerDisplayName(avatar)}! Choose a site to begin.`);
+            }
           }}
         />
       )}
@@ -1125,6 +1200,7 @@ export default function App() {
 
       {showScotland && (
         <ScotlandVoyageModal
+          avatar={avatar}
           muted={progress.soundMuted}
           alreadyEarned={scotlandCompleted}
           onToggleMute={toggleSound}
@@ -1142,6 +1218,7 @@ export default function App() {
 
       {showArchDruid && (
         <ArchDruidBossModal
+          avatar={avatar}
           difficulty={progress.difficulty}
           muted={progress.soundMuted}
           autoRead={progress.autoRead}
@@ -1162,6 +1239,7 @@ export default function App() {
 
       {showGrandCongrats && (
         <GrandCongratsModal
+          avatar={avatar}
           muted={progress.soundMuted}
           onToggleMute={toggleSound}
           onSetSailScotland={() => {

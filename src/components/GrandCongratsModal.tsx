@@ -4,8 +4,11 @@ import { RPG_LOCATIONS } from './rpg/rpgData';
 import { RelicPixelIcon } from './rpg/RelicArtwork';
 import { playRetroStageClear, playRetroStart, playRetroTorc } from '../utils/retroAudio';
 import { NowPlayingLabel } from './NowPlayingLabel';
+import { PlayerAvatar, getAdventurerDisplayName } from '../data/avatarConfig';
+import { OverworldGirlSprite } from './OverworldGirlSprite';
 
 interface GrandCongratsModalProps {
+  avatar: PlayerAvatar;
   muted: boolean;
   onToggleMute: () => void;
   onSetSailScotland: () => void;
@@ -35,12 +38,14 @@ const CONFETTI_PALETTE = [
 ];
 
 export function GrandCongratsModal({
+  avatar,
   muted,
   onToggleMute,
   onSetSailScotland,
   onReturnToMap,
 }: GrandCongratsModalProps) {
   const confettiCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const displayName = getAdventurerDisplayName(avatar);
 
   // Play a celebratory retro victory fanfare once on mount
   useEffect(() => {
@@ -167,23 +172,35 @@ export function GrandCongratsModal({
               {muted ? <VolumeX className="w-4 h-4 text-[#ff8888]" /> : <Volume2 className="w-4 h-4 text-[#7dff8e]" />}
             </button>
           </div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#000000]/80 border-2 border-[#f8cc28] text-[#7dff8e] text-[10px] sm:text-xs font-bold uppercase tracking-[0.1em]">
-            <Award className="w-4 h-4 text-[#f8cc28]" />
-            <span>12 / 12 ANCIENT RELICS COLLECTED!</span>
-            <Sparkles className="w-4 h-4 text-[#f8cc28]" />
+          <div className="mt-1 flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 pr-0 sm:pr-10">
+            {/* Custom Pixel-Art Adventurer Portrait Frame (screenshot-ready pupil proof!) */}
+            <div
+              className="w-20 h-20 sm:w-24 sm:h-24 bg-[#071124] border-3 border-[#f8cc28] flex items-center justify-center shrink-0"
+              style={{ boxShadow: '0 0 18px rgba(248, 204, 40, 0.45), 3px 3px 0 #000000' }}
+            >
+              <OverworldGirlSprite avatar={avatar} className="w-16 h-16 sm:w-20 sm:h-20" />
+            </div>
+
+            <div className="text-center sm:text-left min-w-0">
+              <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#000000]/80 border-2 border-[#f8cc28] text-[#7dff8e] text-[10px] sm:text-xs font-bold uppercase tracking-[0.1em]">
+                <Award className="w-4 h-4 text-[#f8cc28]" />
+                <span>12 / 12 ANCIENT RELICS COLLECTED!</span>
+                <Sparkles className="w-4 h-4 text-[#f8cc28]" />
+              </div>
+
+              <h2
+                id="grand-congrats-title"
+                className="mt-2 text-lg sm:text-2xl font-bold uppercase tracking-[0.05em] text-[#ffe875] leading-snug"
+                style={{ textShadow: '2px 2px 0 #000000' }}
+              >
+                CONGRATULATIONS, {displayName.toUpperCase()} — MASTER OF ANCIENT ÉIRE!
+              </h2>
+
+              <p className="mt-1 text-[11px] sm:text-xs font-bold uppercase tracking-[0.04em] text-[#c4e0ff]">
+                YOU HAVE EXPLORED EVERY SACRED SITE AND UNITED ALL TWELVE CELTIC RELICS!
+              </p>
+            </div>
           </div>
-
-          <h2
-            id="grand-congrats-title"
-            className="mt-2.5 text-lg sm:text-2xl font-bold uppercase tracking-[0.06em] text-[#ffe875] leading-snug"
-            style={{ textShadow: '2px 2px 0 #000000' }}
-          >
-            CONGRATULATIONS — MASTER OF ANCIENT ÉIRE!
-          </h2>
-
-          <p className="mt-1 text-[11px] sm:text-xs font-bold uppercase tracking-[0.04em] text-[#c4e0ff]">
-            YOU HAVE EXPLORED EVERY SACRED SITE AND UNITED ALL TWELVE CELTIC RELICS!
-          </p>
         </div>
 
         {/* Showcase Grid of All 12 Collected Celtic Relics */}

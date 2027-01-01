@@ -7,8 +7,16 @@ import {
 } from '../utils/retroAudio';
 import { setMusicLowHealth } from '../utils/chiptuneEngine';
 import { NowPlayingLabel } from './NowPlayingLabel';
+import {
+  PlayerAvatar,
+  getCloakColorSpec,
+  getHairColorSpec,
+  getOutfitTypeSpec,
+  getSkinToneSpec,
+} from '../data/avatarConfig';
 
 interface ScotlandVoyageModalProps {
+  avatar: PlayerAvatar;
   muted: boolean;
   alreadyEarned: boolean;
   onToggleMute: () => void;
@@ -40,6 +48,7 @@ interface SeaHazard {
 const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 
 export function ScotlandVoyageModal({
+  avatar,
   muted,
   alreadyEarned,
   onToggleMute,
@@ -56,6 +65,7 @@ export function ScotlandVoyageModal({
   const rafRef = useRef<number | null>(null);
   const restartTimerRef = useRef<number | null>(null);
   const mutedRef = useRef(muted);
+  const avatarRef = useRef(avatar);
   const stageRef = useRef<VoyageStage>('crossing_ready');
 
   // Multi-touch pointer sets (Surface Pro friendly D-pad)
@@ -69,6 +79,10 @@ export function ScotlandVoyageModal({
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
+  useEffect(() => {
+    avatarRef.current = avatar;
+  }, [avatar]);
 
   useEffect(() => {
     stageRef.current = stage;
@@ -204,13 +218,44 @@ export function ScotlandVoyageModal({
       ctx.fillStyle = '#f8cc28';
       ctx.fillRect(x + 17, y - 6, 2, 2);
 
-      // Tiny red-haired Celtic passenger
-      ctx.fillStyle = '#d83808';
-      ctx.fillRect(x + 6, y - 4, 5, 4);
-      ctx.fillStyle = '#fcd8a8';
-      ctx.fillRect(x + 8, y - 2, 3, 2);
-      ctx.fillStyle = '#007c2c';
-      ctx.fillRect(x + 6, y, 5, 4);
+      // Custom Celtic adventurer passenger inside the currach
+      const av = avatarRef.current;
+      const skin = getSkinToneSpec(av.skinTone);
+      const hair = getHairColorSpec(av.hairColor);
+      const cloak = getCloakColorSpec(av.cloakColor);
+      const outfit = getOutfitTypeSpec(av.outfitType);
+
+      // Dark pixel outline behind passenger
+      ctx.fillStyle = '#12100e';
+      ctx.fillRect(x + 4, y - 7, 8, 11);
+      // Cloak & outfit shoulders
+      ctx.fillStyle = cloak.base;
+      ctx.fillRect(x + 5, y - 1, 6, 5);
+      ctx.fillStyle = outfit.primary;
+      ctx.fillRect(x + 7, y, 3, 4);
+      ctx.fillStyle = '#f8cc28';
+      ctx.fillRect(x + 8, y - 1, 2, 1);
+      // Face & eye
+      ctx.fillStyle = skin.base;
+      ctx.fillRect(x + 7, y - 5, 4, 4);
+      ctx.fillStyle = '#12100e';
+      ctx.fillRect(x + 9, y - 4, 1, 1);
+      // Hair crown & chosen style tail
+      ctx.fillStyle = hair.base;
+      ctx.fillRect(x + 5, y - 6, 6, 2);
+      ctx.fillRect(x + 5, y - 5, 2, av.hairStyle === 'short' ? 2 : 4);
+      if (av.hairStyle === 'long') {
+        ctx.fillStyle = hair.shadow;
+        ctx.fillRect(x + 4, y - 2, 2, 5);
+      } else if (av.hairStyle === 'braids') {
+        ctx.fillStyle = hair.shadow;
+        ctx.fillRect(x + 5, y - 1, 2, 3);
+        ctx.fillStyle = '#f8cc28';
+        ctx.fillRect(x + 5, y + 1, 2, 1);
+      } else if (av.hairStyle === 'medium') {
+        ctx.fillStyle = hair.shadow;
+        ctx.fillRect(x + 5, y - 2, 2, 2);
+      }
 
       // Leather currach hull
       ctx.fillStyle = '#12100e';

@@ -51,11 +51,14 @@ import {
 } from '../utils/retroAudio';
 import { VoyagerBadgeIcon } from './ScotlandPixelArt';
 import { assetUrl } from '../utils/assetUrl';
+import { PlayerAvatar, getAdventurerDisplayName } from '../data/avatarConfig';
+import { OverworldGirlSprite } from './OverworldGirlSprite';
 
 const ST_KIERANS_CREST_SRC = assetUrl('src/assets/images/st_kierans_crest.png');
 const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 
 interface CelticDashModalProps {
+  avatar: PlayerAvatar;
   muted: boolean;
   earnedRelicsCount: number;
   voyagerBadgeEarned: boolean;
@@ -177,12 +180,14 @@ function PrizeIllustration({ prize }: { prize: RoulettePrize }) {
 }
 
 export function CelticDashModal({
+  avatar,
   muted,
   earnedRelicsCount,
   voyagerBadgeEarned,
   onToggleMute,
   onClose,
 }: CelticDashModalProps) {
+  const displayName = getAdventurerDisplayName(avatar);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const respawnTimerRef = useRef<number | null>(null);
@@ -1326,7 +1331,7 @@ export function CelticDashModal({
                   boxShadow: '8px 8px 0 #000000',
                 }}
               >
-                {/* Cropped St. Kieran's Primary School Crest */}
+                {/* Cropped St. Kieran's Primary School Crest + Custom Adventurer Avatar */}
                 <div className="flex items-center justify-center gap-3">
                   <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#fcfcfc] border-2 border-[#f8cc28] overflow-hidden shrink-0 flex items-center justify-center">
                     <img
@@ -1335,13 +1340,16 @@ export function CelticDashModal({
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="text-left">
+                  <div className="text-left min-w-0">
                     <p className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.08em] text-[#7dff8e]">
-                      ★ GRAND FINALE COMPLETE ★
+                      ★ GRAND FINALE COMPLETE · {displayName.toUpperCase()} ★
                     </p>
                     <h3 className="text-xs sm:text-[15px] font-bold uppercase tracking-[0.05em] text-[#f8cc28] leading-snug">
                       ST. KIERAN&apos;S PRIMARY SCHOOL — MASTER OF ANCIENT ÉIRE!
                     </h3>
+                  </div>
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 bg-[#0c1a36] border-2 border-[#f8cc28] shrink-0 flex items-center justify-center">
+                    <OverworldGirlSprite avatar={avatar} className="w-11 h-11 sm:w-12 sm:h-12" />
                   </div>
                 </div>
 

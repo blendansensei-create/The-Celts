@@ -16,8 +16,11 @@ import { NowPlayingLabel } from './NowPlayingLabel';
 import { DifficultyLevel, getDifficultyConfig } from '../data/difficultyConfig';
 import { speakText, stopSpeech } from '../utils/speechAccessibility';
 import { AutoReadToggleButton, ReadAloudButton } from './AutoReadToggleButton';
+import { PlayerAvatar, getAdventurerDisplayName } from '../data/avatarConfig';
+import { drawOverworldAvatar } from './OverworldGirlSprite';
 
 interface ArchDruidBossModalProps {
+  avatar: PlayerAvatar;
   difficulty: DifficultyLevel;
   muted: boolean;
   autoRead: boolean;
@@ -71,8 +74,8 @@ function px(n: number): number {
   return Math.round(n);
 }
 
-/** Renders the retro 16-bit midnight stone circle, animated Arch-Druid sprite, and Celtic lightning FX */
-function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState) {
+/** Renders the retro 16-bit midnight stone circle, custom adventurer, animated Arch-Druid sprite, and Celtic lightning FX */
+function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState, avatar: PlayerAvatar) {
   ctx.imageSmoothingEnabled = false;
 
   const shakeX = st.stageShake > 0 ? Math.round((Math.random() - 0.5) * 8) : 0;
@@ -144,18 +147,19 @@ function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState) {
   ctx.fillStyle = '#1d3c32';
   ctx.fillRect(0, 102, STAGE_W, 4);
 
-  // Outer glowing emerald-gold summoning ring beneath the Arch-Druid
+  // Outer glowing emerald-gold summoning ring beneath the Arch-Druid (right side of duel)
+  const BOSS_BASE_X = 252;
   const ringPulse = 0.5 + 0.5 * Math.sin(st.time * 4.2);
   ctx.strokeStyle = st.bossHp === 0 ? '#ffe875' : `rgba(248, 204, 40, ${0.45 + ringPulse * 0.35})`;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.ellipse(STAGE_W / 2, 118, 76, 16, 0, 0, Math.PI * 2);
+  ctx.ellipse(BOSS_BASE_X, 118, 68, 15, 0, 0, Math.PI * 2);
   ctx.stroke();
 
   ctx.strokeStyle = `rgba(95, 212, 110, ${0.35 + ringPulse * 0.35})`;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.ellipse(STAGE_W / 2, 118, 56, 11, 0, 0, Math.PI * 2);
+  ctx.ellipse(BOSS_BASE_X, 118, 50, 10, 0, 0, Math.PI * 2);
   ctx.stroke();
 
   // Ambient floating golden druid wisps
@@ -171,7 +175,7 @@ function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState) {
   const bob = bossDead ? 4 : Math.round(Math.sin(st.time * 3.4) * 2.5);
   const hitRecoil = st.bossShake > 0 ? Math.round(Math.sin(st.time * 70) * 4) : 0;
   const castLift = st.bossBlastTimer > 0 ? -4 : 0;
-  const cx = STAGE_W / 2 + hitRecoil;
+  const cx = BOSS_BASE_X + hitRecoil;
   const cy = 78 + bob + castLift;
 
   const isWhiteFlash = st.bossFlash > 0 && Math.floor(st.bossFlash * 22) % 2 === 0;
@@ -290,7 +294,31 @@ function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState) {
 
   ctx.restore();
 
-  // 5. Golden Celtic Lightning Bolt Attack (Player -> Arch-Druid on Correct Answer!)
+  // 4b. Custom Celtic Adventurer standing bravely on the left side of the stone circle!
+  const heroRecoil = st.playerRedFlash > 0 ? Math.round(Math.sin(st.time * 65) * 3) : 0;
+  const heroX = 64 + heroRecoil;
+  const heroY = 72;
+  const heroFrame =
+    st.lightningTimer > 0
+      ? 'cast'
+      : st.bossHp <= 0
+      ? 'hop'
+      : Math.floor(st.time * 2.5) % 2 === 0
+      ? 'idle0'
+      : 'idle1';
+
+  // Ground shadow under adventurer
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(heroX + 32, heroY + 60, 18, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const heroBlinkHide = st.playerRedFlash > 0 && Math.floor(st.playerRedFlash * 20) % 2 === 0;
+  if (!heroBlinkHide) {
+    drawOverworldAvatar(ctx, avatar, heroX, heroY, 2, heroFrame, false);
+  }
+
+  // 5. Golden Celtic Lightning Bolt Attack (Adventurer -> Arch-Druid on Correct Answer!)
   if (st.lightningTimer > 0) {
     const intensity = Math.min(1, st.lightningTimer * 2.4);
     // Subtle golden-white impact flash overlay
@@ -299,8 +327,8 @@ function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState) {
       ctx.fillRect(-8, -8, STAGE_W + 16, STAGE_H + 16);
     }
 
-    const startX = STAGE_W / 2;
-    const startY = STAGE_H - 4;
+    const startX = heroX + 56;
+    const startY = heroY + 24;
     const endX = cx;
     const endY = cy - 6;
 
@@ -312,11 +340,11 @@ function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState) {
       const segments = 9;
       for (let i = 1; i < segments; i++) {
         const t = i / segments;
-        const bx =
-          startX +
-          (endX - startX) * t +
-          Math.sin(st.lightningSeed * 13 + i * 2.7 + st.time * 45) * (18 * (1 - Math.abs(t - 0.5)));
-        const by = startY + (endY - startY) * t;
+        const bx = startX + (endX - startX) * t;
+        const by =
+          startY +
+          (endY - startY) * t +
+          Math.sin(st.lightningSeed * 13 + i * 2.7 + st.time * 45) * (16 * (1 - Math.abs(t - 0.5)));
         ctx.lineTo(px(bx), px(by));
       }
       ctx.lineTo(endX, endY);
@@ -337,12 +365,14 @@ function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState) {
     ctx.restore();
   }
 
-  // 6. Arch-Druid Counter-Strike Blast (Arch-Druid -> Player on Wrong Answer!)
+  // 6. Arch-Druid Counter-Strike Blast (Arch-Druid -> Adventurer on Wrong Answer!)
   if (st.bossBlastTimer > 0) {
     const progress = 1 - st.bossBlastTimer / 0.55;
-    const bx = px(cx + 25 + (STAGE_W / 2 - (cx + 25)) * progress);
-    const by = px(cy - 52 + (STAGE_H - (cy - 52)) * progress);
-    const r = 10 + Math.round(progress * 16);
+    const targetX = heroX + 32;
+    const targetY = heroY + 30;
+    const bx = px(cx + 25 + (targetX - (cx + 25)) * progress);
+    const by = px(cy - 52 + (targetY - (cy - 52)) * progress);
+    const r = 10 + Math.round(progress * 14);
 
     ctx.fillStyle = 'rgba(240, 71, 58, 0.48)';
     ctx.fillRect(bx - r, by - r, r * 2, r * 2);
@@ -382,6 +412,7 @@ function drawBattleStage(ctx: CanvasRenderingContext2D, st: StageAnimState) {
 }
 
 export function ArchDruidBossModal({
+  avatar,
   difficulty,
   muted,
   autoRead,
@@ -391,6 +422,9 @@ export function ArchDruidBossModal({
   onClose,
 }: ArchDruidBossModalProps) {
   const maxPlayerHearts = getDifficultyConfig(difficulty).playerHearts;
+  const displayName = getAdventurerDisplayName(avatar);
+  const avatarRef = useRef(avatar);
+  avatarRef.current = avatar;
   const [deck, setDeck] = useState<ShuffledArchDruidQuestion[]>(() => buildShuffledArchDruidDeck());
   const [questionIdx, setQuestionIdx] = useState(0);
   const [bossHp, setBossHp] = useState(MAX_BOSS_HP);
@@ -503,7 +537,7 @@ export function ArchDruidBossModal({
         if (sp.life <= 0) st.sparks.splice(i, 1);
       }
 
-      drawBattleStage(ctx, st);
+      drawBattleStage(ctx, st, avatarRef.current);
       rafId = window.requestAnimationFrame(tick);
     };
 
@@ -575,16 +609,16 @@ export function ArchDruidBossModal({
           y: 44,
           life: 0.95,
         };
-        spawnSparks(STAGE_W / 2, 72, '#ffe875', 20, 96);
-        spawnSparks(STAGE_W / 2, 72, '#7ae8ff', 10, 74);
+        spawnSparks(252, 72, '#ffe875', 20, 96);
+        spawnSparks(252, 72, '#7ae8ff', 10, 74);
 
         if (nextBossHp <= 0) {
           playRetroBossHit(muted);
           setBattleLog('DIRECT CELTIC LIGHTNING STRIKE! THE ARCH-DRUID’S WARD SHATTERS!');
           timerRef.current = window.setTimeout(() => {
             playRetroStageClear(muted);
-            spawnSparks(STAGE_W / 2, 70, '#f8cc28', 28, 110);
-            spawnSparks(STAGE_W / 2, 70, '#7dff8e', 18, 88);
+            spawnSparks(252, 70, '#f8cc28', 28, 110);
+            spawnSparks(252, 70, '#7dff8e', 18, 88);
             setPhase('victory');
             setBattleLog(
               'THE ARCH-DRUID BOWS IN HONOUR: "YOU HAVE MASTERED THE HISTORY OF ANCIENT ÉIRE!"'
@@ -616,7 +650,7 @@ export function ArchDruidBossModal({
           life: 0.95,
         };
         playRetroHurt(muted);
-        spawnSparks(STAGE_W / 2, 118, '#ff6b57', 16, 86);
+        spawnSparks(96, 102, '#ff6b57', 16, 86);
 
         setBattleLog('THE ARCH-DRUID STRIKES BACK! READ THE TRUE HISTORICAL FACT BELOW.');
 
@@ -670,8 +704,10 @@ export function ArchDruidBossModal({
         {/* Top Retro 16-bit Battle HUD: Dynamic Player Hearts · Boss 6-HP Bar · Auto-Read · Mute & Close */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 bg-[#000000] border-b-2 border-[#f8cc28] shrink-0">
           {/* Dynamic Player Hearts (5 Easy / 3 Medium / 2 Hard) */}
-          <div className="flex items-center gap-1.5 shrink-0" aria-label={`${hearts} of ${maxPlayerHearts} hearts remaining`}>
-            <span className="text-[10px] font-bold uppercase text-[#9db6d6] hidden sm:inline">YOU</span>
+          <div className="flex items-center gap-1.5 shrink-0" aria-label={`${displayName}: ${hearts} of ${maxPlayerHearts} hearts remaining`}>
+            <span className="text-[10px] font-bold uppercase text-[#ffe875] hidden sm:inline max-w-[96px] truncate">
+              {displayName}
+            </span>
             <div className="flex items-center gap-1">
               {Array.from({ length: maxPlayerHearts }).map((_, i) => (
                 <Heart
