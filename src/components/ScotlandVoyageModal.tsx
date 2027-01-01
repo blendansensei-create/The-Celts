@@ -14,12 +14,17 @@ import {
   getOutfitTypeSpec,
   getSkinToneSpec,
 } from '../data/avatarConfig';
+import { AutoReadToggleButton, ReadAloudButton } from './AutoReadToggleButton';
+import { speakText, stopSpeech } from '../utils/speechAccessibility';
+import { DIALOGUE_BODY_FONT } from '../utils/readableText';
 
 interface ScotlandVoyageModalProps {
   avatar: PlayerAvatar;
   muted: boolean;
+  autoRead: boolean;
   alreadyEarned: boolean;
   onToggleMute: () => void;
+  onToggleAutoRead: () => void;
   onEarnVoyagerBadge: () => void;
   onLaunchCelticDash: () => void;
   onClose: () => void;
@@ -50,8 +55,10 @@ const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 export function ScotlandVoyageModal({
   avatar,
   muted,
+  autoRead,
   alreadyEarned,
   onToggleMute,
+  onToggleAutoRead,
   onEarnVoyagerBadge,
   onLaunchCelticDash,
   onClose,
@@ -95,11 +102,21 @@ export function ScotlandVoyageModal({
 
   useEffect(() => {
     return () => {
+      stopSpeech();
       if (restartTimerRef.current !== null) {
         window.clearTimeout(restartTimerRef.current);
       }
     };
   }, []);
+
+  const crossingIntroSpeech =
+    'Stage 1: North Channel Crossing. Steer your leather currach from Antrim to Scotland for 15 seconds! Dodge waves, sea rocks, and the playful sea serpent.';
+
+  useEffect(() => {
+    if (!autoRead || stage !== 'crossing_ready') return;
+    speakText(crossingIntroSpeech);
+    return () => stopSpeech();
+  }, [autoRead, stage]);
 
   const clearInputs = () => {
     upSet.current.clear();
@@ -515,6 +532,7 @@ export function ScotlandVoyageModal({
   });
 
   const handleStartCrossing = () => {
+    stopSpeech();
     playRetroStart(muted);
     clearInputs();
     setHearts(3);
@@ -568,6 +586,7 @@ export function ScotlandVoyageModal({
             </div>
 
             <NowPlayingLabel muted={muted} />
+            <AutoReadToggleButton autoRead={autoRead} onToggle={onToggleAutoRead} compact />
             <button
               type="button"
               onClick={onToggleMute}
@@ -579,7 +598,10 @@ export function ScotlandVoyageModal({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                stopSpeech();
+                onClose();
+              }}
               aria-label="Close Scotland Voyage"
               className="w-8 h-8 bg-[#4a1814] hover:bg-[#73231d] border-2 border-[#fcfcfc] flex items-center justify-center text-[#fcfcfc] cursor-pointer"
             >
@@ -691,21 +713,30 @@ export function ScotlandVoyageModal({
                 {stage === 'crossing_ready' && (
                   <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/58 p-3">
                     <div
-                      className="w-full max-w-[460px] bg-[#000000] px-5 py-4 text-center"
+                      className="w-full max-w-[500px] bg-[#000000] px-5 py-4 text-center"
                       style={{
                         border: '2px solid #fcfcfc',
                         outline: '2px solid #fcfcfc',
                         outlineOffset: '-6px',
                       }}
                     >
-                      <p className="text-sm sm:text-base font-bold uppercase text-[#f8cc28]">
-                        STAGE 1: NORTH CHANNEL CROSSING
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs sm:text-sm font-bold uppercase text-[#f8cc28]">
+                          STAGE 1: NORTH CHANNEL CROSSING
+                        </p>
+                        <ReadAloudButton text={crossingIntroSpeech} size="sm" />
+                      </div>
+                      <p
+                        className="mt-2.5 text-[18px] font-medium leading-[1.5] text-[#fcfcfc]"
+                        style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                      >
+                        Steer your leather currach from Antrim to Scotland for 15 seconds! Dodge waves, sea rocks, and the playful sea serpent.
                       </p>
-                      <p className="mt-2 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
-                        STEER YOUR LEATHER CURRACH FROM ANTRIM TO SCOTLAND FOR 15 SECONDS! DODGE WAVES, SEA ROCKS &amp; THE PLAYFUL SEA SERPENT.
-                      </p>
-                      <p className="mt-1.5 text-[10px] font-bold uppercase text-[#8cd6ff]">
-                        USE THE ON-SCREEN D-PAD OR ARROW KEYS / WASD
+                      <p
+                        className="mt-1.5 text-sm font-semibold text-[#8cd6ff]"
+                        style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                      >
+                        Use the on-screen D-pad or Arrow keys / WASD.
                       </p>
                       <button
                         type="button"
@@ -746,11 +777,18 @@ export function ScotlandVoyageModal({
           {stage === 'shore' && (
             <ScottishShoreRpg
               muted={muted}
+              autoRead={autoRead}
               alreadyEarned={alreadyEarned}
               onHeartsChange={setHearts}
               onEarnVoyagerBadge={onEarnVoyagerBadge}
-              onEnterCelticDash={onLaunchCelticDash}
-              onReturnToMap={onClose}
+              onEnterCelticDash={() => {
+                stopSpeech();
+                onLaunchCelticDash();
+              }}
+              onReturnToMap={() => {
+                stopSpeech();
+                onClose();
+              }}
             />
           )}
         </div>

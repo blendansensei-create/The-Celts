@@ -15,9 +15,13 @@ import {
   playRetroStart,
   playRetroTorc,
 } from '../../utils/retroAudio';
+import { speakText, stopSpeech } from '../../utils/speechAccessibility';
+import { ReadAloudButton } from '../AutoReadToggleButton';
+import { DIALOGUE_BODY_FONT } from '../../utils/readableText';
 
 interface ScottishShoreRpgProps {
   muted: boolean;
+  autoRead: boolean;
   alreadyEarned: boolean;
   onHeartsChange: (hearts: number) => void;
   onEarnVoyagerBadge: () => void;
@@ -27,6 +31,7 @@ interface ScottishShoreRpgProps {
 
 const W = 480;
 const H = 270;
+const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
 
 type FacingDir = 'up' | 'down' | 'left' | 'right';
 
@@ -37,21 +42,21 @@ interface ShoreDialogue {
 }
 
 const CHIEFTAIN_DIALOGUE: ShoreDialogue = {
-  speaker: 'PICTISH CHIEFTAIN CONALL',
+  speaker: 'Pictish Chieftain Conall',
   isChieftain: true,
   lines: [
-    'FÁILTE TO DÁL RIATA! IRISH CELTS FROM ANTRIM — CALLED THE SCOTTI — SAILED ACROSS IN LEATHER CURRACHS AND GAVE SCOTLAND ITS NAME AND GAELIC LANGUAGE!',
-    'BOTH OUR PEOPLES WORE GOLDEN TORCS AND SPOKE CELTIC TONGUES. IN IRELAND YOU BUILT THATCHED ROUNDHOUSES — HERE WE BUILD TALL, HOLLOW STONE TOWERS CALLED BROCHS TO SURVIVE FIERCE NORTHERN WINDS!',
-    'READ OUR PICTISH STANDING STONE, THEN WALK TO THE PEACE STONE ALTAR TO CARVE ALL 3 SYMBOLS AND OPEN THE PORTAL TO THE GRAND FINALE!',
+    'Fáilte to Dál Riata! Irish Celts from Antrim — called the Scotti — sailed across in leather currachs and gave Scotland its name and Gaelic language!',
+    'Both our peoples wore golden torcs and spoke Celtic tongues. In Ireland you built thatched roundhouses — here we build tall, hollow stone towers called brochs to survive fierce northern winds!',
+    'Read our Pictish Standing Stone, then walk to the Peace Stone Altar to carve all 3 symbols and open the portal to the Grand Finale!',
   ],
 };
 
 const STONE_DIALOGUE: ShoreDialogue = {
-  speaker: 'CARVED PICTISH STANDING STONE',
+  speaker: 'Carved Pictish Standing Stone',
   isChieftain: false,
   lines: [
-    "OUR TWO SHORES ARE LINKED BY ANCIENT VOLCANIC ROCK! THE GIANT'S CAUSEWAY IN ANTRIM DIPS BENEATH THE SEA AND RISES AGAIN AS FINGAL'S CAVE IN SCOTLAND!",
-    'CARVE THE 3 ANCIENT SYMBOLS ON THE PEACE STONE ALTAR: THE LEAPING SALMON, THE CRESCENT & V-ROD, AND THE DOUBLE DISC OF TWO UNITED KINGDOMS!',
+    "Our two shores are linked by ancient volcanic rock! The Giant's Causeway in Antrim dips beneath the sea and rises again as Fingal's Cave in Scotland!",
+    'Carve the 3 ancient symbols on the Peace Stone Altar: the Leaping Salmon, the Crescent & V-Rod, and the Double Disc of two united kingdoms!',
   ],
 };
 
@@ -62,26 +67,26 @@ const STONE_CLUES: Array<{
 }> = [
   {
     answer: 'salmon',
-    label: 'SALMON',
-    clue: 'CLUE 1/3: "I LEAP UP ICY HIGHLAND RIVERS!"',
+    label: 'Salmon',
+    clue: 'Clue 1/3: "I leap up icy Highland rivers!"',
   },
   {
     answer: 'crescent',
-    label: 'CRESCENT & V-ROD',
-    clue: 'CLUE 2/3: "A CURVED MOON CROSSED BY A V-ARROW!"',
+    label: 'Crescent & V-Rod',
+    clue: 'Clue 2/3: "A curved moon crossed by a V-arrow!"',
   },
   {
     answer: 'doubledisc',
-    label: 'DOUBLE DISC',
-    clue: 'CLUE 3/3: "TWO LINKED CIRCLES LIKE TWIN KINGDOMS!"',
+    label: 'Double Disc',
+    clue: 'Clue 3/3: "Two linked circles like twin kingdoms!"',
   },
 ];
 
 const SYMBOL_CHOICES: Array<{ id: PictishSymbolId; name: string }> = [
-  { id: 'salmon', name: 'SALMON' },
-  { id: 'crescent', name: 'CRESCENT & V-ROD' },
-  { id: 'doubledisc', name: 'DOUBLE DISC' },
-  { id: 'serpent', name: 'SEA SERPENT' },
+  { id: 'salmon', name: 'Salmon' },
+  { id: 'crescent', name: 'Crescent & V-Rod' },
+  { id: 'doubledisc', name: 'Double Disc' },
+  { id: 'serpent', name: 'Sea Serpent' },
 ];
 
 const CHIEFTAIN_POS = { x: 118, y: 120, w: 22, h: 24 };
@@ -114,6 +119,7 @@ function overlaps(
 
 export function ScottishShoreRpg({
   muted,
+  autoRead,
   alreadyEarned,
   onHeartsChange,
   onEarnVoyagerBadge,
@@ -128,7 +134,10 @@ export function ScottishShoreRpg({
   const [portalOpen, setPortalOpen] = useState(false);
   const [badgePopup, setBadgePopup] = useState(false);
   const [actionLabel, setActionLabel] = useState('TALK');
+  const [floatingPrompt, setFloatingPrompt] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [canvasBox, setCanvasBox] = useState<{ w: number; h: number } | null>(null);
 
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -136,6 +145,7 @@ export function ScottishShoreRpg({
   const heartsRef = useRef(3);
   const portalOpenRef = useRef(false);
   const modalPausedRef = useRef(false);
+  const lastPromptKeyRef = useRef('');
 
   // Player state ref
   const simRef = useRef({
@@ -158,6 +168,32 @@ export function ScottishShoreRpg({
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const [padActive, setPadActive] = useState({ up: false, down: false, left: false, right: false, a: false });
 
+  // Fit an exact 16:9 canvas container so the crisp DOM floating prompt aligns accurately over NPCs
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const ratio = W / H;
+      let w = rect.width;
+      let h = w / ratio;
+      if (h > rect.height) {
+        h = rect.height;
+        w = h * ratio;
+      }
+      setCanvasBox({ w: Math.floor(w), h: Math.floor(h) });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
@@ -174,13 +210,48 @@ export function ScottishShoreRpg({
     heartsRef.current = 3;
     onHeartsChange(3);
     return () => {
+      stopSpeech();
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
   }, [onHeartsChange]);
 
+  const activeClue = STONE_CLUES[carved.length];
+
+  const dialogueSpeechText = dialogue
+    ? dialogue.page === 0
+      ? `${dialogue.data.speaker}. ${dialogue.data.lines[0]}`
+      : dialogue.data.lines[dialogue.page]
+    : '';
+
+  const altarSpeechText = activeClue
+    ? `Carve the Pictish Peace Stone. ${activeClue.clue}`
+    : 'All 3 symbols carved!';
+
+  const badgeSpeechText = alreadyEarned
+    ? 'Voyager of Dál Riata! The Pictish Peace Stone shines bright! A glowing portal to Celtic Dash has opened before the Broch!'
+    : 'Voyager of Dál Riata! Badge earned! You united Antrim and Scotland — a glowing portal to the Grand Finale has opened!';
+
+  // Auto-Read aloud when enabled and dialogue, altar clue, or badge popup opens/updates
+  useEffect(() => {
+    if (!autoRead) return;
+    if (dialogue) {
+      speakText(dialogueSpeechText);
+      return () => stopSpeech();
+    }
+    if (altarOpen && activeClue) {
+      speakText(altarSpeechText);
+      return () => stopSpeech();
+    }
+    if (badgePopup) {
+      speakText(badgeSpeechText);
+      return () => stopSpeech();
+    }
+  }, [activeClue, altarOpen, altarSpeechText, autoRead, badgePopup, badgeSpeechText, dialogue, dialogueSpeechText]);
+
   const handleAction = useCallback(() => {
     if (altarOpen || badgePopup) return;
     if (dialogue) {
+      stopSpeech();
       playRetroBump(mutedRef.current);
       setDialogue((cur) => {
         if (!cur) return null;
@@ -334,6 +405,11 @@ export function ScottishShoreRpg({
           nextLbl = 'CARVE';
         }
         s.prompt = nextPrompt;
+        const nextKey = nextPrompt ? `${nextPrompt.x}|${nextPrompt.y}|${nextPrompt.text}` : '';
+        if (nextKey !== lastPromptKeyRef.current) {
+          lastPromptKeyRef.current = nextKey;
+          setFloatingPrompt(nextPrompt);
+        }
         if (now - lastSync > 120) {
           lastSync = now;
           setActionLabel(nextLbl);
@@ -494,23 +570,8 @@ export function ScottishShoreRpg({
         s.facing === 'left' ? -1 : 1
       );
 
-      // Floating "A" prompt
-      if (s.prompt) {
-        const pb = Math.floor(Math.sin(s.time * 7) * 2);
-        const pw = Math.max(52, s.prompt.text.length * 6 + 10);
-        const pbx = px(Math.max(8, Math.min(W - pw - 8, s.prompt.x - pw / 2)));
-        const pby = px(Math.max(6, s.prompt.y - 16 + pb));
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(pbx, pby, pw, 14);
-        ctx.strokeStyle = '#f8cc28';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(pbx + 0.5, pby + 0.5, pw - 1, 13);
-        ctx.fillStyle = '#fff5b8';
-        ctx.font = 'bold 8px "Courier New", monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(s.prompt.text, pbx + pw / 2, pby + 7.5);
-      }
+      // Floating contextual "A" prompt is rendered as a razor-sharp DOM plaque above the canvas
+      // so "A: TALK", "A: READ", and "A: CARVE STONE" are never blurred by pixel upscaling.
 
       rafRef.current = window.requestAnimationFrame(tick);
     };
@@ -524,15 +585,14 @@ export function ScottishShoreRpg({
     };
   }, [onEnterCelticDash]);
 
-  const activeClue = STONE_CLUES[carved.length];
-
   const handleSymbolTap = (id: PictishSymbolId) => {
     if (!activeClue) return;
+    stopSpeech();
     if (id === activeClue.answer) {
       playRetroTorc(muted);
       const next = [...carved, id];
       setCarved(next);
-      setStoneMsg(`CARVED: ${activeClue.label}!`);
+      setStoneMsg(`Carved: ${activeClue.label}!`);
       if (next.length === STONE_CLUES.length) {
         if (timerRef.current !== null) window.clearTimeout(timerRef.current);
         timerRef.current = window.setTimeout(() => {
@@ -555,7 +615,7 @@ export function ScottishShoreRpg({
         window.setTimeout(() => setWrongShakeId((cur) => (cur === id ? null : cur)), 460);
       });
       if (heartsRef.current <= 0) {
-        setStoneMsg('OUT OF HEARTS! PEACE STONE RESET — TRY AGAIN!');
+        setStoneMsg('Out of hearts! Peace Stone reset — try again!');
         if (timerRef.current !== null) window.clearTimeout(timerRef.current);
         timerRef.current = window.setTimeout(() => {
           heartsRef.current = 3;
@@ -564,7 +624,7 @@ export function ScottishShoreRpg({
           setStoneMsg(null);
         }, 800);
       } else {
-        setStoneMsg('WRONG SYMBOL! -1 HEART — CHECK THE CLUE!');
+        setStoneMsg('Wrong symbol! -1 heart — check the clue!');
       }
     }
   };
@@ -603,15 +663,43 @@ export function ScottishShoreRpg({
           : 'TALK TO CHIEF CONALL, READ THE PICTISH STONE & WALK TO THE PEACE STONE ALTAR!'}
       </div>
 
-      {/* Pixelated Top-Down Scottish Shore RPG Canvas */}
-      <div className="relative flex-1 min-h-0 w-full flex items-center justify-center bg-[#06111f] overflow-hidden">
-        <canvas
-          ref={canvasRef}
-          width={W}
-          height={H}
-          style={{ imageRendering: 'pixelated' }}
-          className="block w-full h-full max-h-[calc(90vh-92px)] aspect-[16/9] object-contain"
-        />
+      {/* Pixelated Top-Down Scottish Shore RPG Canvas + Crisp Vector Floating Prompt */}
+      <div
+        ref={viewportRef}
+        className="relative flex-1 min-h-0 w-full flex items-center justify-center bg-[#06111f] overflow-hidden"
+      >
+        <div
+          className="relative shrink-0"
+          style={
+            canvasBox
+              ? { width: `${canvasBox.w}px`, height: `${canvasBox.h}px` }
+              : { aspectRatio: '16 / 9', width: '100%', maxHeight: '100%' }
+          }
+        >
+          <canvas
+            ref={canvasRef}
+            width={W}
+            height={H}
+            style={{ imageRendering: 'pixelated' }}
+            className="block w-full h-full object-contain"
+          />
+
+          {/* Razor-sharp, unblurred floating DOM action prompt aligned directly above Chief Conall / Stone / Altar */}
+          {floatingPrompt && !dialogue && !altarOpen && !badgePopup && (
+            <div
+              className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full px-2.5 py-1 bg-[#070a10]/95 border-2 border-[#f8cc28] text-[#ffffff] text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.04em] whitespace-nowrap"
+              style={{
+                fontFamily: DIALOGUE_BODY_FONT,
+                left: `${Math.max(12, Math.min(88, (floatingPrompt.x / W) * 100))}%`,
+                top: `${Math.max(10, ((floatingPrompt.y - 4) / H) * 100)}%`,
+                boxShadow: '2px 2px 0 #000000',
+                textShadow: '1px 1px 0 #000000',
+              }}
+            >
+              {floatingPrompt.text}
+            </div>
+          )}
+        </div>
 
         {/* Touch-first Surface Pro D-Pad + A Button */}
         {!altarOpen && !badgePopup && (
@@ -700,17 +788,17 @@ export function ScottishShoreRpg({
           </>
         )}
 
-        {/* NES Double-Bordered NPC / Pictish Stone Dialogue Box */}
+        {/* NES Double-Bordered NPC / Pictish Stone Dialogue Box with Crisp Sans-Serif Reading Text & Read Aloud */}
         {dialogue && (
           <div className="absolute inset-x-3 sm:inset-x-6 bottom-3 z-30 flex justify-center">
             <div
               onClick={handleAction}
-              className="w-full max-w-[600px] bg-[#000000] px-4 py-3 flex items-start gap-3 text-left cursor-pointer"
+              className="w-full max-w-[660px] bg-[#050814]/97 px-4 py-3.5 flex items-start gap-3.5 text-left cursor-pointer"
               style={{
-                border: '2px solid #fcfcfc',
-                outline: '2px solid #fcfcfc',
+                border: '3px solid #fcfcfc',
+                outline: '2px solid #f8cc28',
                 outlineOffset: '-6px',
-                boxShadow: '6px 6px 0 rgba(0,0,0,0.85)',
+                boxShadow: '0 8px 26px rgba(0,0,0,0.85), 6px 6px 0 rgba(0,0,0,0.85)',
               }}
             >
               {dialogue.data.isChieftain && (
@@ -719,15 +807,29 @@ export function ScottishShoreRpg({
                 </div>
               )}
               <div className="flex-1 min-w-0">
-                <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.06em] text-[#f8cc28]">
-                  {dialogue.data.speaker} ({dialogue.page + 1}/{dialogue.data.lines.length})
-                </p>
-                <p className="mt-1 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <p
+                    className="text-xs sm:text-[13px] font-bold uppercase tracking-[0.06em] text-[#f8cc28]"
+                    style={{ fontFamily: nesFont }}
+                  >
+                    {dialogue.data.speaker} ({dialogue.page + 1}/{dialogue.data.lines.length})
+                  </p>
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <ReadAloudButton text={dialogueSpeechText} size="sm" />
+                  </div>
+                </div>
+                <p
+                  className="mt-2 text-[18px] sm:text-[19px] font-medium leading-[1.5] text-[#fcfcfc]"
+                  style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                >
                   {dialogue.data.lines[dialogue.page]}
                 </p>
-                <div className="mt-1.5 flex justify-end">
-                  <span className="text-[10px] font-bold uppercase text-[#7dff8e]">
-                    {dialogue.page < dialogue.data.lines.length - 1 ? 'PRESS A / TAP ▶' : 'CLOSE ▶'}
+                <div className="mt-2.5 flex justify-end">
+                  <span
+                    className="px-3 py-1 bg-[#007c2c] border-2 border-[#fcfcfc] text-[11px] font-bold uppercase text-[#fcfcfc]"
+                    style={{ fontFamily: nesFont }}
+                  >
+                    {dialogue.page < dialogue.data.lines.length - 1 ? 'NEXT ▶' : 'CLOSE ▶'}
                   </span>
                 </div>
               </div>
@@ -739,7 +841,7 @@ export function ScottishShoreRpg({
         {altarOpen && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/78 p-3">
             <div
-              className="w-full max-w-[560px] bg-[#071124] px-4 py-3.5 text-center"
+              className="w-full max-w-[580px] bg-[#071124] px-4 py-4 text-center"
               style={{
                 border: '3px solid #fcfcfc',
                 outline: '2px solid #f8cc28',
@@ -747,17 +849,27 @@ export function ScottishShoreRpg({
                 boxShadow: '6px 6px 0 #000000',
               }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-[0.06em] text-[#f8cc28]">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span
+                  className="text-xs font-bold uppercase tracking-[0.06em] text-[#f8cc28]"
+                  style={{ fontFamily: nesFont }}
+                >
                   CARVE THE PICTISH PEACE STONE
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setAltarOpen(false)}
-                  className="px-2 py-0.5 border border-[#707c94] text-[10px] font-bold uppercase text-[#cfd8e8] hover:border-white cursor-pointer"
-                >
-                  STEP BACK
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <ReadAloudButton text={altarSpeechText} size="sm" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopSpeech();
+                      setAltarOpen(false);
+                    }}
+                    className="px-2 py-0.5 border border-[#707c94] text-[10px] font-bold uppercase text-[#cfd8e8] hover:border-white cursor-pointer"
+                    style={{ fontFamily: nesFont }}
+                  >
+                    STEP BACK
+                  </button>
+                </div>
               </div>
 
               {/* 3 Peace Stone Slots */}
@@ -786,15 +898,19 @@ export function ScottishShoreRpg({
                 })}
               </div>
 
-              <p className="mt-2.5 text-xs sm:text-[13px] font-bold uppercase text-[#ffe37d]">
-                {activeClue ? activeClue.clue : 'ALL 3 SYMBOLS CARVED!'}
+              <p
+                className="mt-3 text-[18px] font-semibold leading-[1.45] text-[#ffe37d]"
+                style={{ fontFamily: DIALOGUE_BODY_FONT }}
+              >
+                {activeClue ? activeClue.clue : 'All 3 symbols carved!'}
               </p>
 
               {stoneMsg && (
                 <p
-                  className={`mt-1 text-[11px] font-bold uppercase ${
-                    stoneMsg.startsWith('CARVED') ? 'text-[#7dff8e]' : 'text-[#ff8c82]'
+                  className={`mt-1.5 text-[15px] font-semibold ${
+                    stoneMsg.startsWith('Carved') ? 'text-[#7dff8e]' : 'text-[#ff8c82]'
                   }`}
+                  style={{ fontFamily: DIALOGUE_BODY_FONT }}
                 >
                   {stoneMsg}
                 </p>
@@ -811,7 +927,7 @@ export function ScottishShoreRpg({
                       type="button"
                       disabled={used || !activeClue}
                       onClick={() => handleSymbolTap(sym.id)}
-                      className={`min-h-[72px] px-2 py-1.5 border-2 flex flex-col items-center justify-center gap-1 cursor-pointer ${
+                      className={`min-h-[76px] px-2 py-1.5 border-2 flex flex-col items-center justify-center gap-1 cursor-pointer ${
                         used
                           ? 'bg-[#162129] border-[#4b5b66] opacity-50 cursor-default'
                           : 'bg-[#142238] hover:bg-[#007c2c] border-[#fcfcfc]'
@@ -822,7 +938,10 @@ export function ScottishShoreRpg({
                         color={used ? '#7dff8e' : '#fff4c2'}
                         className="w-8 h-8"
                       />
-                      <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#fcfcfc] leading-tight">
+                      <span
+                        className="text-xs font-bold text-[#fcfcfc] leading-tight"
+                        style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                      >
                         {sym.name}
                       </span>
                     </button>
@@ -837,7 +956,7 @@ export function ScottishShoreRpg({
         {badgePopup && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/78 p-3">
             <div
-              className="w-full max-w-[460px] bg-[#000000] px-5 py-5 flex flex-col items-center gap-2.5 text-center animate-pop-in"
+              className="w-full max-w-[490px] bg-[#000000] px-5 py-5 flex flex-col items-center gap-2.5 text-center animate-pop-in"
               style={{
                 border: '3px solid #fcfcfc',
                 outline: '2px solid #f8cc28',
@@ -845,41 +964,58 @@ export function ScottishShoreRpg({
                 boxShadow: '8px 8px 0 #000000',
               }}
             >
-              <VoyagerBadgeIcon className="w-16 h-16" />
-              <h3 className="text-base sm:text-lg font-bold uppercase tracking-[0.06em] text-[#f8cc28]">
+              <div className="w-full flex justify-end">
+                <ReadAloudButton text={badgeSpeechText} size="sm" />
+              </div>
+              <VoyagerBadgeIcon className="w-16 h-16 -mt-3" />
+              <h3
+                className="text-base sm:text-lg font-bold uppercase tracking-[0.06em] text-[#f8cc28]"
+                style={{ fontFamily: nesFont }}
+              >
                 VOYAGER OF DÁL RIATA!
               </h3>
-              <p className="text-xs font-bold uppercase leading-relaxed text-[#fcfcfc]">
+              <p
+                className="text-[17px] sm:text-[18px] font-medium leading-[1.5] text-[#fcfcfc]"
+                style={{ fontFamily: DIALOGUE_BODY_FONT }}
+              >
                 {alreadyEarned
-                  ? 'THE PICTISH PEACE STONE SHINES BRIGHT! A GLOWING PORTAL TO CELTIC DASH HAS OPENED BEFORE THE BROCH!'
-                  : 'BADGE EARNED! YOU UNITED ANTRIM & SCOTLAND — A GLOWING PORTAL TO THE GRAND FINALE HAS OPENED!'}
+                  ? 'The Pictish Peace Stone shines bright! A glowing portal to Celtic Dash has opened before the Broch!'
+                  : 'Badge earned! You united Antrim & Scotland — a glowing portal to the Grand Finale has opened!'}
               </p>
 
               <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
+                    stopSpeech();
                     playRetroStart(muted);
                     onEnterCelticDash();
                   }}
                   className="min-h-[46px] px-5 bg-[#007c2c] hover:bg-[#009c38] border-2 border-[#f8cc28] text-[#fcfcfc] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] cursor-pointer"
+                  style={{ fontFamily: nesFont }}
                 >
                   ▶ ENTER CELTIC DASH!
                 </button>
                 <button
                   type="button"
                   onClick={() => {
+                    stopSpeech();
                     playRetroBump(muted);
                     setBadgePopup(false);
                   }}
                   className="min-h-[46px] px-4 bg-[#182238] hover:bg-[#243454] border-2 border-[#fcfcfc] text-[#fcfcfc] text-xs font-bold uppercase cursor-pointer"
+                  style={{ fontFamily: nesFont }}
                 >
                   WALK TO PORTAL
                 </button>
                 <button
                   type="button"
-                  onClick={onReturnToMap}
+                  onClick={() => {
+                    stopSpeech();
+                    onReturnToMap();
+                  }}
                   className="min-h-[46px] px-4 bg-[#261a14] hover:bg-[#3d291f] border-2 border-[#c2ab7f] text-[#ffe899] text-xs font-bold uppercase cursor-pointer"
+                  style={{ fontFamily: nesFont }}
                 >
                   MAP
                 </button>

@@ -62,6 +62,7 @@ import {
   setActiveAvatar,
 } from './data/avatarConfig';
 import { CharacterCreatorModal } from './components/CharacterCreatorModal';
+import { AdventurerSetupModal } from './components/AdventurerSetupModal';
 
 const STORAGE_KEY = 'ancient_eire_p4_progress_v1';
 
@@ -118,6 +119,7 @@ export default function App() {
   const [activeLookoutId, setActiveLookoutId] = useState<RpgLocationId | null>(null);
   const [activeRpgLocation, setActiveRpgLocation] = useState<RpgLocationId | null>(null);
   const [showTitle, setShowTitle] = useState(true);
+  const [showSetup, setShowSetup] = useState(false);
   const [showCreator, setShowCreator] = useState(false);
   const [isEditingAvatar, setIsEditingAvatar] = useState(false);
   const [avatar, setAvatar] = useState<PlayerAvatar>(() => ({ ...DEFAULT_AVATAR }));
@@ -364,6 +366,8 @@ export default function App() {
     setShowScotland(false);
     setShowArchDruid(false);
     setShowGrandCongrats(false);
+    setShowSetup(false);
+    setShowCreator(false);
     setShowResetConfirm(false);
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -1139,21 +1143,18 @@ export default function App() {
         />
       )}
 
-      {/* Retro NES Title / Intro Screen (strict 8-bit aesthetic) */}
+      {/* Screen 1: Welcome Screen (clean & uncluttered) */}
       {showTitle && (
         <NesTitleScreen
           hasSavedProgress={hasSavedProgress}
           relicsCount={earnedRelics.length}
           scotlandCompleted={scotlandCompleted}
-          difficulty={progress.difficulty}
-          onChangeDifficulty={handleChangeDifficulty}
           autoRead={progress.autoRead}
           onToggleAutoRead={toggleAutoRead}
           onStartOrContinue={() => {
             playTap(progress.soundMuted);
             setShowTitle(false);
-            setIsEditingAvatar(false);
-            setShowCreator(true);
+            setShowSetup(true);
           }}
           onRequestReset={() => {
             playTap(progress.soundMuted);
@@ -1162,7 +1163,29 @@ export default function App() {
         />
       )}
 
-      {/* Retro 16-bit Create / Edit Your Celtic Adventurer Screen */}
+      {/* Screen 2: Adventurer Setup (Required Pupil Name, Teacher, Difficulty, Auto-Read) */}
+      {showSetup && (
+        <AdventurerSetupModal
+          avatar={avatar}
+          onChangeAvatar={handleUpdateAvatar}
+          difficulty={progress.difficulty}
+          onChangeDifficulty={handleChangeDifficulty}
+          autoRead={progress.autoRead}
+          onToggleAutoRead={toggleAutoRead}
+          muted={progress.soundMuted}
+          onBack={() => {
+            setShowSetup(false);
+            setShowTitle(true);
+          }}
+          onNext={() => {
+            setShowSetup(false);
+            setIsEditingAvatar(false);
+            setShowCreator(true);
+          }}
+        />
+      )}
+
+      {/* Screen 3: Choose Your Look (Dedicated Zero-Scroll Avatar Customizer) */}
       {showCreator && (
         <CharacterCreatorModal
           avatar={avatar}
@@ -1172,7 +1195,7 @@ export default function App() {
           onBack={() => {
             setShowCreator(false);
             if (!isEditingAvatar) {
-              setShowTitle(true);
+              setShowSetup(true);
             }
           }}
           onConfirm={() => {
@@ -1204,17 +1227,23 @@ export default function App() {
         <ScotlandVoyageModal
           avatar={avatar}
           muted={progress.soundMuted}
+          autoRead={progress.autoRead}
           alreadyEarned={scotlandCompleted}
           onToggleMute={toggleSound}
+          onToggleAutoRead={toggleAutoRead}
           onEarnVoyagerBadge={() => {
             setProgress((p) => ({ ...p, scotlandCompleted: true }));
             showToast('Voyager of Dál Riata bonus badge earned!');
           }}
           onLaunchCelticDash={() => {
+            stopSpeech();
             setShowScotland(false);
             setShowCelticDash(true);
           }}
-          onClose={() => setShowScotland(false)}
+          onClose={() => {
+            stopSpeech();
+            setShowScotland(false);
+          }}
         />
       )}
 
@@ -1242,6 +1271,7 @@ export default function App() {
       {showGrandCongrats && (
         <GrandCongratsModal
           avatar={avatar}
+          difficulty={progress.difficulty}
           muted={progress.soundMuted}
           onToggleMute={toggleSound}
           onSetSailScotland={() => {

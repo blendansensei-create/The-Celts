@@ -78,7 +78,7 @@ export function drawCrispLabelBox(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = true;
 
-  ctx.font = `bold ${fontPx}px "Courier New", Consolas, monospace`;
+  ctx.font = `700 ${fontPx}px "Segoe UI", "Inter", system-ui, sans-serif`;
   const textW = Math.ceil(ctx.measureText(text).width);
   const minW = Math.round(minLogicalWidth * sx);
   const boxW = Math.max(minW, textW + pxPadX * 2);

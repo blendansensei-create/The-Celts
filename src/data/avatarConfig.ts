@@ -12,9 +12,18 @@ export type CloakColorId =
   | 'berry_purple'
   | 'rust_red';
 
+export type TeacherName = 'Mr O’Reilly' | 'Miss Monagh' | '';
+
+export const TEACHER_OPTIONS: Array<{ id: Exclude<TeacherName, ''>; label: string }> = [
+  { id: 'Mr O’Reilly', label: 'Mr O’Reilly' },
+  { id: 'Miss Monagh', label: 'Miss Monagh' },
+];
+
 export interface PlayerAvatar {
-  /** Optional first name kept only in temporary session memory (never saved to accounts/storage). */
+  /** Pupil first name kept only in temporary session memory (never saved to accounts/storage). */
   name: string;
+  /** Selected St. Kieran's class teacher kept only in temporary session memory. */
+  teacher: TeacherName;
   skinTone: SkinToneId;
   hairColor: HairColorId;
   hairStyle: HairStyleId;
@@ -142,6 +151,7 @@ export const CLOAK_COLORS: CloakColorSpec[] = [
 
 export const DEFAULT_AVATAR: PlayerAvatar = {
   name: '',
+  teacher: '',
   skinTone: 'fair',
   hairColor: 'red',
   hairStyle: 'braids',

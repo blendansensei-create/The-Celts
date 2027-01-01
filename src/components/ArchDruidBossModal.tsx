@@ -18,6 +18,7 @@ import { speakText, stopSpeech } from '../utils/speechAccessibility';
 import { AutoReadToggleButton, ReadAloudButton } from './AutoReadToggleButton';
 import { PlayerAvatar, getAdventurerDisplayName } from '../data/avatarConfig';
 import { drawOverworldAvatar } from './OverworldGirlSprite';
+import { DIALOGUE_BODY_FONT } from '../utils/readableText';
 
 interface ArchDruidBossModalProps {
   avatar: PlayerAvatar;
@@ -816,8 +817,11 @@ export function ArchDruidBossModal({
                 <span>FINAL KNOWLEDGE BOSS DEFEATED!</span>
                 <Sparkles className="w-4 h-4 text-[#f8cc28]" />
               </div>
-              <p className="max-w-[560px] text-xs sm:text-sm font-bold uppercase leading-relaxed text-[#fcfcfc]">
-                THE ARCH-DRUID LOWERS HIS OAK STAFF AND BLESSES YOUR 12 RELICS. CLAIM YOUR MASTER OF ANCIENT ÉIRE CELEBRATION!
+              <p
+                className="max-w-[580px] text-[18px] sm:text-[19px] font-medium leading-[1.5] text-[#fcfcfc]"
+                style={{ fontFamily: DIALOGUE_BODY_FONT }}
+              >
+                The Arch-Druid lowers his oak staff and blesses your 12 Relics. Claim your Master of Ancient Éire celebration!
               </p>
               <button
                 type="button"
@@ -843,7 +847,10 @@ export function ArchDruidBossModal({
                   </p>
                   <ReadAloudButton text={factSpeechText} />
                 </div>
-                <p className="mt-1 text-xs sm:text-sm font-bold leading-relaxed text-[#fcfcfc]">
+                <p
+                  className="mt-1.5 text-[17px] sm:text-[18px] font-medium leading-[1.5] text-[#fcfcfc]"
+                  style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                >
                   {currentQuestion.factExplanation}
                 </p>
               </div>
@@ -878,10 +885,16 @@ export function ArchDruidBossModal({
                   </div>
                   <ReadAloudButton text={factSpeechText} />
                 </div>
-                <p className="mt-2 text-xs sm:text-sm font-bold text-[#7dff8e]">
-                  CORRECT ANSWER: {currentQuestion.options[currentQuestion.correctIndex]}
+                <p
+                  className="mt-2 text-[17px] sm:text-[18px] font-bold leading-[1.4] text-[#7dff8e]"
+                  style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                >
+                  Correct answer: {currentQuestion.options[currentQuestion.correctIndex]}
                 </p>
-                <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#e6f0ff]">
+                <p
+                  className="mt-1.5 text-[17px] sm:text-[18px] font-medium leading-[1.5] text-[#e6f0ff]"
+                  style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                >
                   {currentQuestion.factExplanation}
                 </p>
               </div>
@@ -914,7 +927,10 @@ export function ArchDruidBossModal({
                 </div>
               </div>
 
-              <p className="text-sm sm:text-base font-bold leading-snug text-[#ffffff]">
+              <p
+                className="text-[18px] sm:text-[19px] font-semibold leading-[1.5] text-[#ffffff]"
+                style={{ fontFamily: DIALOGUE_BODY_FONT }}
+              >
                 {currentQuestion.question}
               </p>
 
@@ -941,11 +957,15 @@ export function ArchDruidBossModal({
                       type="button"
                       disabled={phase !== 'question'}
                       onClick={() => handleSelectOption(idx)}
-                      className={`min-h-[52px] px-3.5 py-2.5 border-2 text-left text-xs sm:text-[13px] font-bold leading-snug flex items-center gap-2.5 transition-colors ${
+                      className={`min-h-[52px] px-3.5 py-2.5 border-2 text-left text-[15px] sm:text-[16px] font-semibold leading-[1.4] flex items-center gap-2.5 transition-colors ${
                         phase === 'question' ? 'cursor-pointer' : 'cursor-default'
                       } ${btnClass}`}
+                      style={{ fontFamily: DIALOGUE_BODY_FONT }}
                     >
-                      <span className="w-6 h-6 shrink-0 bg-[#050a16] border border-[#f8cc28] text-[#ffe875] flex items-center justify-center text-xs font-bold">
+                      <span
+                        className="w-6 h-6 shrink-0 bg-[#050a16] border border-[#f8cc28] text-[#ffe875] flex items-center justify-center text-xs font-bold"
+                        style={{ fontFamily: nesFont }}
+                      >
                         {OPTION_KEYS[idx]}
                       </span>
                       <span>{opt}</span>

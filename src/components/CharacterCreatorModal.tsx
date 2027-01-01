@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Check, Shuffle, Sparkles } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
 import {
   CLOAK_COLORS,
   HAIR_COLORS,
@@ -92,7 +92,7 @@ export function CharacterCreatorModal({
     >
       {/* Warm Celtic Stone-and-Wood Retro RPG Cabinet (zero-scroll single-screen fit) */}
       <div
-        className="relative w-full max-w-[980px] max-h-[96vh] flex flex-col bg-[#2b2016] text-[#fdf4df] overflow-hidden select-none"
+        className="relative w-full max-w-[960px] max-h-[96vh] flex flex-col bg-[#2b2016] text-[#fdf4df] overflow-hidden select-none"
         style={{
           border: '4px solid #785028',
           outline: '3px solid #d9ad3c',
@@ -112,27 +112,26 @@ export function CharacterCreatorModal({
             className="text-base sm:text-xl md:text-2xl font-bold uppercase tracking-[0.06em] text-[#ffe57f] leading-tight truncate"
             style={{ fontFamily: nesFont, textShadow: '2px 2px 0 #1b1108' }}
           >
-            {isEditingMidGame ? 'Edit Your Celtic Adventurer' : 'Create Your Celtic Adventurer'}
+            {isEditingMidGame ? 'Edit Your Look' : 'Choose Your Look'}
           </h1>
 
-          <button
-            type="button"
-            onClick={handleRandomize}
-            className="shrink-0 min-h-[34px] px-3 py-1 bg-[#4f483e] hover:bg-[#665d50] active:translate-y-0.5 border-2 border-[#e8c14c] text-[#fff6dc] text-xs font-bold uppercase tracking-[0.05em] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            style={{ fontFamily: nesFont, boxShadow: '2px 2px 0 #140d07' }}
-          >
-            <Shuffle className="w-3.5 h-3.5 text-[#ffe57f]" />
-            <span>Random</span>
-          </button>
+          {!isEditingMidGame && (
+            <span
+              className="shrink-0 px-2.5 py-1 bg-[#1e4d2b] border-2 border-[#d9ad3c] text-[#fff6dc] text-[11px] font-bold uppercase tracking-[0.06em] whitespace-nowrap"
+              style={{ fontFamily: nesFont }}
+            >
+              Step 2 of 2
+            </span>
+          )}
         </div>
 
-        {/* Main Two-Column Body: Zero Scrolling on 16:9 / Surface Pro */}
-        <div className="relative z-10 flex-1 min-h-0 overflow-hidden px-4 sm:px-6 py-3 bg-[#221a12] flex items-center">
-          <div className="w-full grid grid-cols-1 md:grid-cols-[276px_1fr] lg:grid-cols-[300px_1fr] gap-3.5 items-stretch">
-            {/* LEFT COLUMN: Live Pixel-Art Adventurer Pedestal + Story Hook */}
-            <div className="flex flex-col gap-2.5">
+        {/* Main Two-Column Body: Pure Appearance Controls, Zero Scrolling on 16:9 / Surface Pro */}
+        <div className="relative z-10 flex-1 min-h-0 overflow-hidden px-4 sm:px-6 py-3.5 bg-[#221a12] flex items-center">
+          <div className="w-full grid grid-cols-1 md:grid-cols-[292px_1fr] lg:grid-cols-[314px_1fr] gap-4 items-stretch">
+            {/* LEFT COLUMN: Live Pixel-Art Adventurer Pedestal + Prominent Randomise Look Button */}
+            <div className="flex flex-col gap-3">
               <div
-                className="relative flex flex-col items-center justify-between bg-[#14232d] border-3 border-[#7a7062] p-2.5 overflow-hidden flex-1"
+                className="relative flex flex-col items-center justify-between bg-[#14232d] border-3 border-[#7a7062] p-3 overflow-hidden flex-1"
                 style={{ boxShadow: 'inset 0 0 0 2px #2c241b, 4px 4px 0 #120c07' }}
               >
                 {/* Pixel-Art Ancient Éire Hill & Standing Stone Backdrop */}
@@ -193,7 +192,7 @@ export function CharacterCreatorModal({
                         playTap(muted);
                         setPreviewPose('idle');
                       }}
-                      className={`px-2 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
+                      className={`px-2.5 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
                         previewPose === 'idle'
                           ? 'bg-[#d9ad3c] text-[#1c130a]'
                           : 'text-[#e5d2ab] hover:text-[#ffffff]'
@@ -209,7 +208,7 @@ export function CharacterCreatorModal({
                         playTap(muted);
                         setPreviewPose('walk');
                       }}
-                      className={`px-2 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
+                      className={`px-2.5 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition-colors ${
                         previewPose === 'walk'
                           ? 'bg-[#d9ad3c] text-[#1c130a]'
                           : 'text-[#e5d2ab] hover:text-[#ffffff]'
@@ -220,198 +219,165 @@ export function CharacterCreatorModal({
                   </div>
                 </div>
 
-                {/* Scaled-Down Finer 48x48 SNES-Proportioned Adventurer on the Grass & Stone Mound */}
-                <div className="relative z-10 flex flex-col items-center justify-end pt-6 pb-2 min-h-[144px] sm:min-h-[158px]">
+                {/* Crisp SNES-Proportioned 48x48 Adventurer on the Grass & Stone Mound */}
+                <div className="relative z-10 flex flex-col items-center justify-end pt-6 pb-2 min-h-[158px] sm:min-h-[172px]">
                   <AdventurerPreviewSprite
                     avatar={avatar}
                     pose={previewPose}
-                    className="w-[96px] h-[96px] sm:w-[108px] sm:h-[108px] drop-shadow-[0_3px_0_rgba(0,0,0,0.42)]"
+                    className="w-[100px] h-[100px] sm:w-[112px] sm:h-[112px] drop-shadow-[0_3px_0_rgba(0,0,0,0.42)]"
                   />
                   <div className="w-16 h-2.5 -mt-1.5 rounded-full bg-[#09120e]/50" aria-hidden="true" />
                 </div>
 
-                {/* Adventurer Nameplate */}
+                {/* Pupil Nameplate */}
                 <div
-                  className="relative z-10 w-full bg-[#2e2115] border-2 border-[#d9ad3c] px-2.5 py-1 text-center"
+                  className="relative z-10 w-full bg-[#2e2115] border-2 border-[#d9ad3c] px-3 py-1.5 text-center"
                   style={{ fontFamily: nesFont }}
                 >
-                  <p className="text-sm font-bold uppercase tracking-[0.06em] text-[#ffe57f] truncate">
+                  <p className="text-sm sm:text-base font-bold uppercase tracking-[0.06em] text-[#ffe57f] truncate">
                     {displayName}
                   </p>
-                  <p className="text-[10px] font-bold text-[#e5d2ab] truncate">
-                    {outfitSpec.label} · {cloakSpec.label} Cloak
+                  <p className="text-[11px] font-bold text-[#e5d2ab] truncate">
+                    {avatar.teacher ? `${avatar.teacher} · ` : ''}
+                    {outfitSpec.label}
                   </p>
                 </div>
               </div>
 
-              {/* Short Two-Sentence Celtic Adventure Intro Hook */}
-              <div
-                className="bg-[#f3e5c7] border-3 border-[#8f6a33] px-3 py-2 text-[#2c1e10] shrink-0"
-                style={{ boxShadow: 'inset 0 0 0 2px #d8c295, 3px 3px 0 #120c07' }}
+              {/* LARGE, PROMINENT, HIGH-CONTRAST RANDOMISE LOOK BUTTON */}
+              <button
+                type="button"
+                onClick={handleRandomize}
+                className="shrink-0 w-full min-h-[54px] px-4 py-2.5 bg-[#f2b318] hover:bg-[#ffc633] active:translate-y-0.5 border-3 border-[#fff7d6] text-[#1a1106] text-sm sm:text-base font-extrabold uppercase tracking-[0.06em] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                style={{
+                  fontFamily: nesFont,
+                  boxShadow: '0 0 0 2px #5c3a06, 4px 4px 0 #120c07',
+                }}
               >
-                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.05em] text-[#1f5e31] mb-0.5">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#b87b14]" />
-                  <span style={{ fontFamily: nesFont }}>Your Quest</span>
-                </div>
-                <p className="text-xs font-bold leading-snug text-[#2e2114]">
-                  You are an apprentice of Ancient Éire. Recover the 12 Sacred Relics, learn the wisdom of the Celts, and prove yourself to the Arch-Druid!
-                </p>
-              </div>
+                <span className="text-lg leading-none" aria-hidden="true">🎲</span>
+                <span>Randomise Look</span>
+              </button>
             </div>
 
-            {/* RIGHT COLUMN: All 6 Touch-Friendly Customization Controls (Zero Scrolling) */}
+            {/* RIGHT COLUMN: Pure Appearance Controls (Clean Vertical Flex, Zero Scroll) */}
             <div
-              className="bg-[#f4e8cd] border-3 border-[#8f6a33] p-3 sm:p-3.5 text-[#2c1f12] flex flex-col justify-between gap-2.5"
+              className="bg-[#f4e8cd] border-3 border-[#8f6a33] p-3.5 sm:p-4 text-[#2c1f12] flex flex-col justify-between gap-3"
               style={{ boxShadow: 'inset 0 0 0 2px #dfd0ad, 4px 4px 0 #120c07' }}
             >
-              {/* 1. First Name (Optional, Compact Single-Line Input) */}
+              {/* 1. Skin Tone (5 Swatches on 1 Row) */}
               <div>
-                <div className="flex items-baseline justify-between gap-2 mb-1">
-                  <label
-                    htmlFor="adventurer-name-input"
-                    className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
+                <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                  <span
+                    className="text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
                     style={{ fontFamily: nesFont }}
                   >
-                    First Name (Optional)
-                  </label>
-                  <span className="text-[10px] font-semibold text-[#6e5633] whitespace-nowrap">
-                    Session only · defaults to Explorer
+                    Skin Tone
                   </span>
+                  <span className="text-xs font-bold text-[#5e441e]">{skinSpec.label}</span>
                 </div>
-                <input
-                  id="adventurer-name-input"
-                  type="text"
-                  maxLength={18}
-                  value={avatar.name}
-                  onChange={(e) => onChangeAvatar({ ...avatar, name: e.target.value })}
-                  placeholder="Explorer"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="w-full px-3 py-1.5 bg-[#fffdf7] border-2 border-[#78592b] focus:border-[#1e6b35] focus:outline-none text-sm font-bold text-[#24180c] placeholder:text-[#9c8767]"
-                />
-              </div>
-
-              {/* 2. Skin Tone & Hair Colour (Side-by-side, 32x32 Swatches on ONE Horizontal Row Each) */}
-              <div className="grid grid-cols-2 gap-3">
-                {/* Skin Tone (5 Natural Swatches — Single Row) */}
-                <div className="min-w-0">
-                  <div className="flex items-baseline justify-between gap-1 mb-1">
-                    <span
-                      className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#3d2b16] whitespace-nowrap"
-                      style={{ fontFamily: nesFont }}
-                    >
-                      Skin Tone
-                    </span>
-                    <span className="text-[11px] font-bold text-[#5e441e] truncate">
-                      {skinSpec.label}
-                    </span>
-                  </div>
-                  <div
-                    className="flex items-center gap-1.5 flex-nowrap"
-                    role="radiogroup"
-                    aria-label="Skin tone"
-                  >
-                    {SKIN_TONES.map((tone) => {
-                      const active = avatar.skinTone === tone.id;
-                      return (
-                        <button
-                          key={tone.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          aria-label={tone.label}
-                          title={tone.label}
-                          onClick={() => updateField('skinTone', tone.id)}
-                          className={`w-8 h-8 shrink-0 flex items-center justify-center border-2 cursor-pointer transition-transform active:scale-95 ${
-                            active
-                              ? 'border-[#14110f] ring-2 ring-[#d99b1e] scale-105'
-                              : 'border-[#5c4427] hover:scale-105'
-                          }`}
-                          style={{
-                            backgroundColor: tone.base,
-                            boxShadow: active ? '2px 2px 0 #1c130a' : 'none',
-                          }}
-                        >
-                          {active && (
-                            <Check
-                              className={`w-4 h-4 ${
-                                tone.id === 'deep' || tone.id === 'tan'
-                                  ? 'text-[#fff7dc]'
-                                  : 'text-[#1c130a]'
-                              }`}
-                              strokeWidth={3.2}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Hair Colour (5 Swatches — Single Row) */}
-                <div className="min-w-0">
-                  <div className="flex items-baseline justify-between gap-1 mb-1">
-                    <span
-                      className="text-[11px] font-bold uppercase tracking-[0.04em] text-[#3d2b16] whitespace-nowrap"
-                      style={{ fontFamily: nesFont }}
-                    >
-                      Hair Colour
-                    </span>
-                    <span className="text-[11px] font-bold text-[#5e441e] truncate">
-                      {hairSpec.label}
-                    </span>
-                  </div>
-                  <div
-                    className="flex items-center gap-1.5 flex-nowrap"
-                    role="radiogroup"
-                    aria-label="Hair colour"
-                  >
-                    {HAIR_COLORS.map((hc) => {
-                      const active = avatar.hairColor === hc.id;
-                      return (
-                        <button
-                          key={hc.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          aria-label={hc.label}
-                          title={hc.label}
-                          onClick={() => updateField('hairColor', hc.id)}
-                          className={`w-8 h-8 shrink-0 flex items-center justify-center border-2 cursor-pointer transition-transform active:scale-95 ${
-                            active
-                              ? 'border-[#14110f] ring-2 ring-[#d99b1e] scale-105'
-                              : 'border-[#5c4427] hover:scale-105'
-                          }`}
-                          style={{
-                            backgroundColor: hc.base,
-                            boxShadow: active ? '2px 2px 0 #1c130a' : 'none',
-                          }}
-                        >
-                          {active && (
-                            <Check
-                              className={`w-4 h-4 ${
-                                hc.id === 'blonde' ? 'text-[#1c130a]' : 'text-[#fff9e6]'
-                              }`}
-                              strokeWidth={3.2}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div
+                  className="grid grid-cols-5 gap-2"
+                  role="radiogroup"
+                  aria-label="Skin tone"
+                >
+                  {SKIN_TONES.map((tone) => {
+                    const active = avatar.skinTone === tone.id;
+                    return (
+                      <button
+                        key={tone.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        aria-label={tone.label}
+                        title={tone.label}
+                        onClick={() => updateField('skinTone', tone.id)}
+                        className={`min-h-[40px] px-2 border-2 flex items-center justify-center gap-1.5 cursor-pointer transition-transform active:scale-95 ${
+                          active
+                            ? 'border-[#14110f] ring-2 ring-[#d99b1e] scale-[1.03]'
+                            : 'border-[#5c4427] hover:scale-[1.02]'
+                        }`}
+                        style={{
+                          backgroundColor: tone.base,
+                          boxShadow: active ? '2px 2px 0 #1c130a' : 'none',
+                        }}
+                      >
+                        {active && (
+                          <Check
+                            className={`w-4 h-4 shrink-0 ${
+                              tone.id === 'deep' || tone.id === 'tan'
+                                ? 'text-[#fff7dc]'
+                                : 'text-[#1c130a]'
+                            }`}
+                            strokeWidth={3.2}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* 3. Hair Length & Style (4 Compact Buttons on ONE Row) */}
+              {/* 2. Hair Colour (5 Swatches on 1 Row) */}
+              <div>
+                <div className="flex items-baseline justify-between gap-2 mb-1.5">
+                  <span
+                    className="text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
+                    style={{ fontFamily: nesFont }}
+                  >
+                    Hair Colour
+                  </span>
+                  <span className="text-xs font-bold text-[#5e441e]">{hairSpec.label}</span>
+                </div>
+                <div
+                  className="grid grid-cols-5 gap-2"
+                  role="radiogroup"
+                  aria-label="Hair colour"
+                >
+                  {HAIR_COLORS.map((hc) => {
+                    const active = avatar.hairColor === hc.id;
+                    return (
+                      <button
+                        key={hc.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        aria-label={hc.label}
+                        title={hc.label}
+                        onClick={() => updateField('hairColor', hc.id)}
+                        className={`min-h-[40px] px-2 border-2 flex items-center justify-center gap-1.5 cursor-pointer transition-transform active:scale-95 ${
+                          active
+                            ? 'border-[#14110f] ring-2 ring-[#d99b1e] scale-[1.03]'
+                            : 'border-[#5c4427] hover:scale-[1.02]'
+                        }`}
+                        style={{
+                          backgroundColor: hc.base,
+                          boxShadow: active ? '2px 2px 0 #1c130a' : 'none',
+                        }}
+                      >
+                        {active && (
+                          <Check
+                            className={`w-4 h-4 shrink-0 ${
+                              hc.id === 'blonde' ? 'text-[#1c130a]' : 'text-[#fff9e6]'
+                            }`}
+                            strokeWidth={3.2}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Hair Length & Style (4 Buttons on 1 Row) */}
               <div>
                 <span
-                  className="block text-[11px] font-bold uppercase tracking-[0.05em] text-[#3d2b16] mb-1"
+                  className="block text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16] mb-1.5"
                   style={{ fontFamily: nesFont }}
                 >
                   Hair Length &amp; Style
                 </span>
                 <div
-                  className="grid grid-cols-4 gap-1.5"
+                  className="grid grid-cols-4 gap-2"
                   role="radiogroup"
                   aria-label="Hair length and style"
                 >
@@ -424,7 +390,7 @@ export function CharacterCreatorModal({
                         role="radio"
                         aria-checked={active}
                         onClick={() => updateField('hairStyle', hs.id)}
-                        className={`min-h-[36px] px-2 py-1 border-2 text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                        className={`min-h-[40px] px-2 py-1.5 border-2 text-xs sm:text-sm font-bold cursor-pointer transition-colors whitespace-nowrap ${
                           active
                             ? 'bg-[#215c33] border-[#11331c] text-[#fff8dc] shadow-[2px_2px_0_#11331c]'
                             : 'bg-[#fffaf0] hover:bg-[#fff0cc] border-[#a88b52] text-[#332414]'
@@ -437,21 +403,21 @@ export function CharacterCreatorModal({
                 </div>
               </div>
 
-              {/* 4. Iron Age Outfit (Compact 2x2 Grid) */}
+              {/* 4. Iron Age Outfit (2x2 Grid) */}
               <div>
-                <div className="flex items-baseline justify-between gap-2 mb-1">
+                <div className="flex items-baseline justify-between gap-2 mb-1.5">
                   <span
-                    className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#3d2b16] whitespace-nowrap"
+                    className="text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16] whitespace-nowrap"
                     style={{ fontFamily: nesFont }}
                   >
                     Iron Age Outfit
                   </span>
-                  <span className="text-[11px] font-bold text-[#5e441e] truncate">
+                  <span className="text-xs font-bold text-[#5e441e] truncate">
                     {outfitSpec.shortDesc}
                   </span>
                 </div>
                 <div
-                  className="grid grid-cols-2 gap-1.5"
+                  className="grid grid-cols-2 gap-2"
                   role="radiogroup"
                   aria-label="Clothes and outfit type"
                 >
@@ -464,7 +430,7 @@ export function CharacterCreatorModal({
                         role="radio"
                         aria-checked={active}
                         onClick={() => updateField('outfitType', o.id)}
-                        className={`min-h-[36px] px-2.5 py-1 border-2 text-left text-xs font-bold cursor-pointer transition-colors flex items-center justify-between gap-2 ${
+                        className={`min-h-[42px] px-3 py-1.5 border-2 text-left text-xs sm:text-sm font-bold cursor-pointer transition-colors flex items-center justify-between gap-2 ${
                           active
                             ? 'bg-[#7d4f16] border-[#3d2407] text-[#fff9e6] shadow-[2px_2px_0_#2b1804]'
                             : 'bg-[#fffaf0] hover:bg-[#fff0cc] border-[#a88b52] text-[#332414]'
@@ -472,7 +438,7 @@ export function CharacterCreatorModal({
                       >
                         <span className="truncate">{o.label}</span>
                         <span
-                          className="w-3.5 h-3.5 shrink-0 border border-[#1c130a]"
+                          className="w-4 h-4 shrink-0 border border-[#1c130a]"
                           style={{ backgroundColor: o.primary }}
                           aria-hidden="true"
                         />
@@ -482,19 +448,19 @@ export function CharacterCreatorModal({
                 </div>
               </div>
 
-              {/* 5. Cloak Colour (All 4 Compact Options on ONE Single Row) */}
+              {/* 5. Cloak Colour (4 Swatches on 1 Row) */}
               <div>
-                <div className="flex items-baseline justify-between gap-2 mb-1">
+                <div className="flex items-baseline justify-between gap-2 mb-1.5">
                   <span
-                    className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
+                    className="text-xs font-bold uppercase tracking-[0.05em] text-[#3d2b16]"
                     style={{ fontFamily: nesFont }}
                   >
                     Cloak Colour
                   </span>
-                  <span className="text-[11px] font-bold text-[#5e441e]">{cloakSpec.label}</span>
+                  <span className="text-xs font-bold text-[#5e441e]">{cloakSpec.label}</span>
                 </div>
                 <div
-                  className="grid grid-cols-4 gap-1.5"
+                  className="grid grid-cols-4 gap-2"
                   role="radiogroup"
                   aria-label="Cloak colour"
                 >
@@ -507,7 +473,7 @@ export function CharacterCreatorModal({
                         role="radio"
                         aria-checked={active}
                         onClick={() => updateField('cloakColor', cc.id)}
-                        className={`min-h-[36px] px-2 py-1 border-2 flex items-center gap-1.5 text-[11px] font-bold cursor-pointer transition-colors min-w-0 ${
+                        className={`min-h-[40px] px-2.5 py-1.5 border-2 flex items-center gap-2 text-xs font-bold cursor-pointer transition-colors min-w-0 ${
                           active
                             ? 'bg-[#2c2116] border-[#d99b1e] text-[#ffe57f] shadow-[2px_2px_0_#140d07]'
                             : 'bg-[#fffaf0] hover:bg-[#fff0cc] border-[#a88b52] text-[#332414]'
@@ -530,7 +496,7 @@ export function CharacterCreatorModal({
           </div>
         </div>
 
-        {/* Slim Single-Row Footer (px-14 clears corner Celtic knots cleanly) */}
+        {/* Standard Flex Footer Bar (px-14 clears corner Celtic knots cleanly) */}
         <div className="relative z-10 py-3 px-12 sm:px-14 bg-[#36271a] border-t-3 border-[#d9ad3c] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
@@ -538,7 +504,7 @@ export function CharacterCreatorModal({
               playTap(muted);
               onBack();
             }}
-            className="min-h-[42px] px-4 sm:px-5 bg-[#4f483e] hover:bg-[#665d50] active:translate-y-0.5 border-2 border-[#d8c295] text-[#fff6dc] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] px-4 sm:px-5 bg-[#4f483e] hover:bg-[#665d50] active:translate-y-0.5 border-2 border-[#d8c295] text-[#fff6dc] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             style={{ fontFamily: nesFont, boxShadow: '3px 3px 0 #120c07' }}
           >
             <ArrowLeft className="w-4 h-4 shrink-0" />
@@ -551,7 +517,7 @@ export function CharacterCreatorModal({
               playTap(muted);
               onConfirm();
             }}
-            className="min-h-[44px] px-6 sm:px-7 bg-[#147a37] hover:bg-[#199443] active:translate-y-0.5 border-3 border-[#ffe57f] text-[#ffffff] text-sm sm:text-base font-bold uppercase tracking-[0.07em] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            className="min-h-[46px] px-6 sm:px-8 bg-[#147a37] hover:bg-[#199443] active:translate-y-0.5 border-3 border-[#ffe57f] text-[#ffffff] text-sm sm:text-base font-bold uppercase tracking-[0.07em] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
             style={{ fontFamily: nesFont, boxShadow: '4px 4px 0 #120c07' }}
           >
             <span>{isEditingMidGame ? '✓ Save Look' : '▶ Begin Adventure'}</span>

@@ -54,6 +54,7 @@ import { LearningDialogueBox } from './LearningDialogueBox';
 import { DifficultyLevel, getDifficultyConfig } from '../data/difficultyConfig';
 import { AutoReadToggleButton, ReadAloudButton } from './AutoReadToggleButton';
 import { speakText, stopSpeech } from '../utils/speechAccessibility';
+import { DIALOGUE_BODY_FONT, toReadableMixedCase } from '../utils/readableText';
 import {
   playRetroBeacon,
   playRetroBonk,
@@ -1640,8 +1641,9 @@ export function RpgLocationModal({
               !navanMemoryOpen &&
               !cashelVaultOpen && (
                 <div
-                  className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full px-2.5 py-1 bg-[#070a10]/95 border-2 border-[#f8cc28] text-[#ffffff] text-xs sm:text-sm font-bold uppercase tracking-[0.06em] whitespace-nowrap"
+                  className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full px-2.5 py-1 bg-[#070a10]/95 border-2 border-[#f8cc28] text-[#ffffff] text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.04em] whitespace-nowrap"
                   style={{
+                    fontFamily: DIALOGUE_BODY_FONT,
                     left: `${Math.max(12, Math.min(88, (floatingPrompt.x / RPG_W) * 100))}%`,
                     top: `${Math.max(9, ((floatingPrompt.y - 6) / RPG_H) * 100)}%`,
                     boxShadow: '2px 2px 0 #000000',
@@ -1815,13 +1817,19 @@ export function RpgLocationModal({
                   </div>
                 </div>
 
-                <p className="mt-2 text-xs sm:text-sm font-bold uppercase leading-relaxed text-[#fcfcfc]">
-                  {CROAGH_QUIZ_QUESTIONS[croaghQuizIdx].question}
+                <p
+                  className="mt-2.5 text-[18px] sm:text-[19px] font-semibold leading-[1.5] text-[#fcfcfc]"
+                  style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                >
+                  {toReadableMixedCase(CROAGH_QUIZ_QUESTIONS[croaghQuizIdx].question)}
                 </p>
 
                 {quizFeedback && (
-                  <p className="mt-2 px-2.5 py-1 bg-[#4a1814] border border-[#f0473a] text-[11px] font-bold uppercase text-[#ffd0cc]">
-                    {quizFeedback}
+                  <p
+                    className="mt-2 px-3 py-1.5 bg-[#4a1814] border border-[#f0473a] text-[15px] font-semibold text-[#ffd0cc]"
+                    style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                  >
+                    {toReadableMixedCase(quizFeedback)}
                   </p>
                 )}
 
@@ -1831,9 +1839,11 @@ export function RpgLocationModal({
                       key={opt}
                       type="button"
                       onClick={() => handleCroaghQuizAnswer(idx)}
-                      className="min-h-[44px] px-3.5 py-2 bg-[#14223d] hover:bg-[#007c2c] border-2 border-[#fcfcfc] text-left text-xs sm:text-sm font-bold uppercase text-[#fcfcfc] cursor-pointer"
+                      className="min-h-[46px] px-3.5 py-2 bg-[#14223d] hover:bg-[#007c2c] border-2 border-[#fcfcfc] text-left text-[16px] font-semibold leading-[1.4] text-[#fcfcfc] cursor-pointer"
+                      style={{ fontFamily: DIALOGUE_BODY_FONT }}
                     >
-                      ▶ {idx + 1}. {opt}
+                      <span className="text-[#f8cc28] font-bold mr-1.5">▶ {idx + 1}.</span>
+                      {toReadableMixedCase(opt)}
                     </button>
                   ))}
                 </div>
@@ -1932,8 +1942,11 @@ export function RpgLocationModal({
                   {locMeta.relicName}
                 </h3>
 
-                <p className="mt-2 text-xs sm:text-[13px] font-bold uppercase leading-relaxed text-[#fcfcfc]">
-                  {locMeta.relicLore}
+                <p
+                  className="mt-2 text-[17px] sm:text-[18px] font-medium leading-[1.5] text-[#fcfcfc]"
+                  style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                >
+                  {toReadableMixedCase(locMeta.relicLore)}
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">

@@ -11,6 +11,7 @@ import {
 } from '../utils/retroAudio';
 import { speakText, stopSpeech } from '../utils/speechAccessibility';
 import { ReadAloudButton } from './AutoReadToggleButton';
+import { DIALOGUE_BODY_FONT, toReadableMixedCase } from '../utils/readableText';
 
 const ANTI_SKIP_MS = 2000;
 const nesFont = '"Courier New", Consolas, "Lucida Console", monospace';
@@ -32,6 +33,7 @@ interface LearningDialogueBoxProps {
 /**
  * Shared retro 16-bit Dialogue & Stone Tablet Box with:
  * - Clean reveal + 2-second anti-skip reading lock on EVERY page (prevents mashing A/Space)
+ * - Crisp mixed-case sans-serif body text (18px-19px, line-height 1.5) for effortless pupil reading
  * - Optional 1-question "Trial Unlock" check on the final page of mandatory entrance briefings
  * - Zero-penalty wrong answer ("Not quite! Have another quick read.") returning to page 1
  */
@@ -68,7 +70,7 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
     setReadCycleKey((k) => k + 1);
   }, [dialogue]);
 
-  // 1.5-second anti-skip reading timer on every page
+  // 2-second anti-skip reading timer on every page
   useEffect(() => {
     if (mode !== 'reading') return;
     setReadReady(false);
@@ -89,15 +91,20 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
   }, [dialogue, page, mode, readCycleKey]);
 
   const isLastPage = page >= dialogue.lines.length - 1;
-  const currentLine = dialogue.lines[Math.min(page, dialogue.lines.length - 1)] ?? '';
+  const rawLine = dialogue.lines[Math.min(page, dialogue.lines.length - 1)] ?? '';
+  const currentLine = toReadableMixedCase(rawLine);
+  const readableSpeaker = toReadableMixedCase(dialogue.speaker);
+  const readableQuestion = unlockCheck ? toReadableMixedCase(unlockCheck.question) : '';
+  const readableOptions = unlockCheck ? unlockCheck.options.map((o) => toReadableMixedCase(o)) : [];
+  const readableSuccessBanner = unlockCheck ? toReadableMixedCase(unlockCheck.successBanner) : '';
 
   const speechText =
     mode === 'quiz' && unlockCheck
-      ? `${unlockCheck.question} Option 1: ${unlockCheck.options[0]}. Option 2: ${unlockCheck.options[1]}. Option 3: ${unlockCheck.options[2]}.`
+      ? `${readableQuestion} Option 1: ${readableOptions[0]}. Option 2: ${readableOptions[1]}. Option 3: ${readableOptions[2]}.`
       : mode === 'unlocked' && unlockCheck
-      ? `Correct! ${unlockCheck.successBanner}`
+      ? `Correct! ${readableSuccessBanner}`
       : page === 0
-      ? `${rereadNotice ? `${rereadNotice} ` : ''}${dialogue.speaker}. ${currentLine}`
+      ? `${rereadNotice ? `${rereadNotice} ` : ''}${readableSpeaker}. ${currentLine}`
       : currentLine;
 
   // Automatically read aloud when Auto-Read is ON and page/mode changes
@@ -111,7 +118,7 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
     };
   }, [autoRead, mode, page, readCycleKey, speechText]);
 
-  // Subtle progressive character reveal during the first ~700ms of the 1.5s reading window
+  // Subtle progressive character reveal during the first ~700ms of the reading window
   const revealFraction = readReady ? 1 : Math.min(1, readProgress / 46);
   const visibleChars = Math.max(1, Math.ceil(currentLine.length * revealFraction));
   const displayedLine = revealFraction >= 0.99 ? currentLine : currentLine.slice(0, visibleChars);
@@ -151,7 +158,7 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
       } else {
         // Gentle retry: NO heart lost — returns to page 0 so the pupil re-reads the fact!
         playRetroBump(muted);
-        setRereadNotice('NOT QUITE! HAVE ANOTHER QUICK READ.');
+        setRereadNotice('Not quite! Have another quick read.');
         setPage(0);
         setMode('reading');
         setReadCycleKey((k) => k + 1);
@@ -160,7 +167,7 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
     [mode, muted, onClose, onUnlockSuccess, unlockCheck]
   );
 
-  // Capture Space / Enter / KeyA / KeyE / 1-3 while dialogue is open so players can't mash past the 1.5s lock
+  // Capture Space / Enter / KeyE / 1-3 while dialogue is open so players can't mash past the reading lock
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (mode === 'reading') {
@@ -195,7 +202,7 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
 
   return (
     <div
-      className={`absolute inset-x-2 sm:inset-x-4 ${bottomClassName} z-30 bg-[#050814]/97 px-3.5 py-3 animate-pop-in`}
+      className={`absolute inset-x-2 sm:inset-x-4 ${bottomClassName} z-30 bg-[#050814]/97 px-4 py-3.5 animate-pop-in`}
       style={{
         border: '3px solid #fcfcfc',
         outline: `2px solid ${borderColor}`,
@@ -208,8 +215,8 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
       aria-label={dialogue.speaker}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Header Row */}
-      <div className="flex items-center justify-between gap-2 mb-1.5">
+      {/* Short Retro Header Row (pixel monospace strictly for titles & badges) */}
+      <div className="flex items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-1.5 min-w-0">
           {mode === 'quiz' ? (
             <Lock className="w-3.5 h-3.5 text-[#f8cc28] shrink-0" />
@@ -217,7 +224,7 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
             <Unlock className="w-3.5 h-3.5 text-[#7dff8e] shrink-0" />
           ) : null}
           <span
-            className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.06em] truncate"
+            className="text-xs sm:text-[13px] font-bold uppercase tracking-[0.06em] truncate"
             style={{ color: borderColor }}
           >
             {mode === 'quiz'
@@ -230,7 +237,7 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           {mode !== 'unlocked' && <ReadAloudButton text={speechText} />}
-          <span className="text-[10px] font-bold uppercase text-[#9fb8d8] shrink-0">
+          <span className="text-[11px] font-bold uppercase text-[#9fb8d8] shrink-0">
             {mode === 'quiz'
               ? '1 QUESTION'
               : mode === 'unlocked'
@@ -242,21 +249,27 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
 
       {/* Gentle re-read banner when the pupil picked a wrong unlock option */}
       {mode === 'reading' && rereadNotice && (
-        <div className="mb-2 px-2.5 py-1.5 bg-[#3d2608] border-2 border-[#f8cc28] text-[#ffe680] text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.04em]">
+        <div
+          className="mb-2 px-3 py-1.5 bg-[#3d2608] border-2 border-[#f8cc28] text-[#ffe680] text-[15px] font-semibold leading-snug"
+          style={{ fontFamily: DIALOGUE_BODY_FONT }}
+        >
           ★ {rereadNotice}
         </div>
       )}
 
-      {/* MODE 1: READING PAGE WITH 1.5s ANTI-SKIP LOCK */}
+      {/* MODE 1: READING PAGE WITH ANTI-SKIP LOCK */}
       {mode === 'reading' && (
         <>
-          <p className="text-[11px] sm:text-[13px] font-bold leading-relaxed text-[#fcfcfc] uppercase min-h-[38px]">
+          <p
+            className="text-[18px] sm:text-[19px] font-medium leading-[1.5] text-[#fcfcfc] min-h-[48px] tracking-[0.005em]"
+            style={{ fontFamily: DIALOGUE_BODY_FONT }}
+          >
             {displayedLine}
           </p>
 
           {/* Optional carved Ogham Cipher visual strip (used by Rock of Cashel Key Stones) */}
           {dialogue.oghamKeyLetters && dialogue.oghamKeyLetters.length > 0 && (
-            <div className="mt-2 grid grid-cols-3 gap-2">
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
               {dialogue.oghamKeyLetters.map((letter) => {
                 const glyph = OGHAM_CIPHER_GLYPHS[letter];
                 if (!glyph) return null;
@@ -341,8 +354,11 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
                     </svg>
                     <div className="text-left leading-tight">
                       <p className="text-sm sm:text-base font-bold text-[#ffe066]">= {letter}</p>
-                      <p className="text-[9px] font-bold text-[#b8f0ff] uppercase">
-                        {glyph.clueLabel}
+                      <p
+                        className="text-xs font-semibold text-[#b8f0ff]"
+                        style={{ fontFamily: DIALOGUE_BODY_FONT }}
+                      >
+                        {toReadableMixedCase(glyph.clueLabel)}
                       </p>
                     </div>
                   </div>
@@ -351,12 +367,12 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
             </div>
           )}
 
-          {/* Footer with 1.5s reading progress bar & anti-skip button */}
-          <div className="mt-2.5 flex items-center justify-between gap-3">
+          {/* Footer with reading progress bar & anti-skip button */}
+          <div className="mt-3 flex items-center justify-between gap-3">
             <div className="flex-1 min-w-0">
               {!readReady ? (
                 <div className="flex flex-col gap-1">
-                  <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#ffd97d]">
+                  <span className="text-[10px] sm:text-[11px] font-bold uppercase text-[#ffd97d]">
                     READ CAREFULLY...
                   </span>
                   <div className="h-1.5 w-full max-w-[190px] bg-[#162238] border border-[#3e567d] overflow-hidden">
@@ -367,7 +383,7 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
                   </div>
                 </div>
               ) : (
-                <span className="text-[9px] sm:text-[10px] font-bold uppercase text-[#7dff8e]">
+                <span className="text-[10px] sm:text-[11px] font-bold uppercase text-[#7dff8e]">
                   {isLastPage && requireUnlockCheck
                     ? 'READY FOR YOUR 1-QUESTION UNLOCK CHECK!'
                     : 'PRESS CONTINUE OR SPACE TO PROCEED'}
@@ -379,13 +395,14 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
               type="button"
               disabled={!readReady}
               onClick={handleAdvance}
-              className={`shrink-0 px-3.5 py-2 border-2 text-[11px] font-bold uppercase tracking-[0.04em] transition-colors ${
+              className={`shrink-0 px-4 py-2 border-2 text-xs font-bold uppercase tracking-[0.04em] transition-colors ${
                 readReady
                   ? isLastPage && requireUnlockCheck
                     ? 'bg-[#c98f16] hover:bg-[#e3a51d] border-[#fcfcfc] text-[#050814] cursor-pointer'
                     : 'bg-[#007c2c] hover:bg-[#009c38] border-[#fcfcfc] text-[#fcfcfc] cursor-pointer'
                   : 'bg-[#1a2234] border-[#52607a] text-[#8090ad] cursor-not-allowed opacity-80'
               }`}
+              style={{ fontFamily: nesFont }}
             >
               {!readReady
                 ? 'READING...'
@@ -402,24 +419,31 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
       {/* MODE 2: 1-QUESTION "TRIAL UNLOCK" CHECK (3 MULTIPLE-CHOICE BUTTONS) */}
       {mode === 'quiz' && unlockCheck && (
         <div>
-          <p className="text-[11px] sm:text-[13px] font-bold leading-snug text-[#fff6cf] uppercase mb-2.5">
-            {unlockCheck.question}
+          <p
+            className="text-[18px] sm:text-[19px] font-semibold leading-[1.5] text-[#fff6cf] mb-3"
+            style={{ fontFamily: DIALOGUE_BODY_FONT }}
+          >
+            {readableQuestion}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {unlockCheck.options.map((opt, idx) => (
+            {readableOptions.map((opt, idx) => (
               <button
-                key={opt}
+                key={`${idx}-${opt}`}
                 type="button"
                 onClick={() => handlePickOption(idx)}
-                className="min-h-[42px] px-2.5 py-2 bg-[#142342] hover:bg-[#1f396b] active:bg-[#2a4d8f] border-2 border-[#7cf0ff] hover:border-[#f8cc28] text-[#fcfcfc] text-[10px] sm:text-[11px] font-bold uppercase text-left sm:text-center leading-snug cursor-pointer transition-colors"
+                className="min-h-[46px] px-3 py-2 bg-[#142342] hover:bg-[#1f396b] active:bg-[#2a4d8f] border-2 border-[#7cf0ff] hover:border-[#f8cc28] text-[#fcfcfc] text-[15px] sm:text-[16px] font-semibold text-left sm:text-center leading-[1.4] cursor-pointer transition-colors"
+                style={{ fontFamily: DIALOGUE_BODY_FONT }}
               >
-                <span className="text-[#f8cc28] mr-1">{idx + 1}.</span>
+                <span className="text-[#f8cc28] font-bold mr-1.5">{idx + 1}.</span>
                 {opt}
               </button>
             ))}
           </div>
-          <p className="mt-2 text-[9px] sm:text-[10px] font-bold uppercase text-[#9fb8d8]">
-            NO HEARTS LOST FOR TRYING — ANSWER CORRECTLY TO UNSEAL THE TRIAL!
+          <p
+            className="mt-2.5 text-sm font-medium text-[#b5cde8]"
+            style={{ fontFamily: DIALOGUE_BODY_FONT }}
+          >
+            No hearts lost for trying — answer correctly to unseal the trial!
           </p>
         </div>
       )}
@@ -428,8 +452,11 @@ export const LearningDialogueBox: React.FC<LearningDialogueBoxProps> = ({
       {mode === 'unlocked' && unlockCheck && (
         <div className="flex items-center gap-2.5 py-1.5 text-[#7dff8e]">
           <Sparkles className="w-5 h-5 text-[#f8cc28] shrink-0" />
-          <p className="text-[11px] sm:text-[13px] font-bold uppercase leading-snug">
-            CORRECT! {unlockCheck.successBanner}
+          <p
+            className="text-[18px] sm:text-[19px] font-semibold leading-[1.5]"
+            style={{ fontFamily: DIALOGUE_BODY_FONT }}
+          >
+            Correct! {readableSuccessBanner}
           </p>
         </div>
       )}
