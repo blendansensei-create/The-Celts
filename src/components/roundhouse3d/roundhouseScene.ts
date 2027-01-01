@@ -106,6 +106,13 @@ const DIALOGUES: Record<string, RpgDialogue> = {
       'BE CAREFUL — DO NOT PICK UP GOLD COINS! IRON AGE CELTS IN IRELAND TRADED CATTLE, GRAIN, AND TORCS, NOT MINTED COINS!',
     ],
   },
+  blacksmith_complete: {
+    kind: 'npc',
+    speaker: 'CELTIC BLACKSMITH',
+    lines: [
+      'FINE WORK! WITH THE COPPER AND TIN FORGED INTO BRONZE AND THE OATS READY FOR THE POT, THE ROUNDHOUSE TRIAL IS COMPLETE. STEP OVER TO THE HEARTH FIRE AND CLAIM YOUR CELTIC RELIC!',
+    ],
+  },
   cook: {
     kind: 'npc',
     speaker: 'HEARTH COOK',
@@ -113,6 +120,13 @@ const DIALOGUES: Record<string, RpgDialogue> = {
       'WARM YOURSELF BY THE PEAT FIRE! CELTIC FAMILIES FARMED OATS AND BARLEY TO COOK HEARTY PORRIDGE AND STEW IN OUR HANGING BRONZE CAULDRON.',
       'FIND A GOLDEN SHEAF OF OATS ON THE BENCHES ALONG THE WALL, ALONG WITH THE BLACKSMITH’S COPPER AND TIN!',
       'AND WATCH OUT FOR POTATOES OR SWEETCORN! THOSE CROPS CAME FROM THE AMERICAS AND HAD NOT REACHED IRELAND YET!',
+    ],
+  },
+  cook_complete: {
+    kind: 'npc',
+    speaker: 'HEARTH COOK',
+    lines: [
+      'SPLENDID WORK! THE BRONZE CAULDRON IS FORGED AND OUR OATS ARE READY FOR THE PEAT FIRE — THE ROUNDHOUSE TASK IS DONE! STEP OVER TO THE HEARTH FIRE AND CLAIM YOUR CELTIC RELIC!',
     ],
   },
   door_tablet: {
@@ -1225,12 +1239,18 @@ export function createRoundhouse3DWorld(container: HTMLElement): Roundhouse3DWor
           const score = dot * 2.0 - dist * 0.24;
           if (score > bestScore) {
             bestScore = score;
+            const activeDialogue =
+              forged && obj.id === 'blacksmith'
+                ? DIALOGUES.blacksmith_complete
+                : forged && obj.id === 'cook'
+                ? DIALOGUES.cook_complete
+                : obj.dialogue;
             best = {
               kind: obj.kind,
               id: obj.id,
               label: obj.label,
               buttonText: obj.buttonText,
-              dialogue: obj.dialogue,
+              dialogue: activeDialogue,
             };
           }
         }
